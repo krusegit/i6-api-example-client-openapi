@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="FetchSpec/FetchSpec.csproj" />
+  <Project Path="Generate/Generate.csproj" />
+</Solution>

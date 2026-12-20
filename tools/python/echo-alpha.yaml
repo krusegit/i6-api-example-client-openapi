@@ -1,0 +1,6 @@
+# openapi-python-client options for ../../openapi/echo-alpha.openapi.json (documented
+# options only, see the generator's README, "Configuration"). Without the overrides
+# the names come from info.title: project `echo-alpha-client`, package
+# `echo_alpha_client`.
+project_name_override: echo-alpha-client
+package_name_override: echo_alpha

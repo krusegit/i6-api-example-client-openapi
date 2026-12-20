@@ -1,0 +1,22 @@
+# tools: spec snapshots and code generation
+
+This directory holds the repository's own tooling. None of the examples depend on it.
+Each subdirectory serves one language and does two steps:
+
+1. **fetch-spec** downloads `<proxy>/echo-alpha/openapi.json` and
+   `<proxy>/echo-beta/openapi.json` over h2c into `../openapi/<api>.openapi.json`. It writes
+   2-space indent, key order as served, non-ASCII unescaped, LF and a trailing newline. All
+   four implementations write byte-identical files. `--proxy` defaults to `$I6_PROXY_URL`,
+   then `http://127.0.0.1:8080`.
+   - Snapshot against the documented default port **8080**. Each document's `servers` URL
+     contains the proxy's address, and a different port shows up as a diff.
+2. **generate** runs that language's pinned generator against the snapshots, once per API,
+   into the language directory. It cleans the output first and is deterministic: running it
+   twice leaves no diff.
+
+| Directory | Generator | Commands (run from that directory; same on Windows, macOS, Linux) |
+|---|---|---|
+| [`dotnet/`](dotnet/README.md) | Kiota 1.40.0 (local dotnet tool) | `dotnet tool restore`, `dotnet run --project FetchSpec -- --proxy URL`, `dotnet run --project Generate` |
+| [`node/`](node/README.md) | openapi-typescript 7.13.0 | `npm ci`, `npm run fetch-spec -- --proxy URL`, `npm run generate`, `npm run generate:check` |
+| `python/` | openapi-python-client 0.30.0 | `uv run fetch_spec.py --proxy URL`, `uv run generate.py` (configs: `echo-alpha.yaml`, `echo-beta.yaml`) |
+| `rust/` | progenitor 0.17.1 (library) + prettyplease | `cargo run -- fetch-spec --proxy URL`, `cargo run -- generate` |

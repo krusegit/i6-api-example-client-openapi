@@ -1,0 +1,6 @@
+# openapi-python-client options for ../../openapi/echo-beta.openapi.json (documented
+# options only, see the generator's README, "Configuration"). Without the overrides
+# the names come from info.title: project `echo-beta-client`, package
+# `echo_beta_client`.
+project_name_override: echo-beta-client
+package_name_override: echo_beta

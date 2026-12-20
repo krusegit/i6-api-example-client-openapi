@@ -1,0 +1,241 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "echo-beta",
+    "description": "Proof-of-concept upstream API: reverses text and echoes tags.",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080/echo-beta"
+    }
+  ],
+  "tags": [
+    {
+      "name": "echo-beta",
+      "description": "echo-beta 0.1.0: Proof-of-concept upstream API: reverses text and echoes tags."
+    }
+  ],
+  "x-i6-api": "echo-beta",
+  "paths": {
+    "/info": {
+      "get": {
+        "operationId": "info",
+        "summary": "Identity and uptime of the serving instance",
+        "description": "Reports the API name, version, instance id and uptime.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error: the i6 error body `{\"code\",\"message\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Error: the i6 error body `{\"code\",\"message\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-beta"
+        ]
+      }
+    },
+    "/reverse": {
+      "post": {
+        "operationId": "reverse",
+        "summary": "Reverse a text",
+        "description": "Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReverseResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Error: the i6 error body `{\"code\",\"message\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Error: the i6 error body `{\"code\",\"message\"}`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-beta"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InfoResponse": {
+        "type": "object",
+        "description": "Identity and uptime of the serving instance.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "API name."
+          },
+          "version": {
+            "type": "string",
+            "description": "API version."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          },
+          "uptime_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "x-i6-format": "uint64",
+            "description": "Milliseconds since the instance started."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "instance",
+          "uptime_ms"
+        ],
+        "additionalProperties": false
+      },
+      "ReverseRequest": {
+        "type": "object",
+        "description": "Text to reverse.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "description": "Text to reverse (by Unicode scalar value), at most 10000 characters."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "maxItems": 100,
+            "description": "Tags echoed back unchanged: at most 100, each at most 256 characters."
+          },
+          "uppercase": {
+            "type": "boolean",
+            "default": false,
+            "description": "Uppercase the reversed text."
+          }
+        },
+        "required": [
+          "text",
+          "tags"
+        ],
+        "additionalProperties": false
+      },
+      "ReverseResponse": {
+        "type": "object",
+        "description": "Reversed text.",
+        "properties": {
+          "reversed": {
+            "type": "string",
+            "description": "The reversed (optionally uppercased) text."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags from the request."
+          },
+          "char_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "x-i6-format": "uint64",
+            "description": "Number of Unicode scalar values in `text`."
+          },
+          "served_by": {
+            "type": "string",
+            "description": "Name of the API that served the request."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          }
+        },
+        "required": [
+          "reversed",
+          "tags",
+          "char_count",
+          "served_by",
+          "instance"
+        ],
+        "additionalProperties": false
+      },
+      "ApiError": {
+        "type": "object",
+        "description": "Error body sent with every non-2xx response.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Machine-readable snake_case error code, e.g. `bad_request`."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "i6-api-example-client-node-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Repository tooling for node/: fetches the per-API OpenAPI snapshots and generates node/generated/.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "fetch-spec": "node fetch-spec.ts",
+    "generate": "openapi-typescript ../../openapi/echo-alpha.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-alpha.ts && openapi-typescript ../../openapi/echo-beta.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-beta.ts",
+    "generate:check": "openapi-typescript ../../openapi/echo-alpha.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-alpha.ts --check && openapi-typescript ../../openapi/echo-beta.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-beta.ts --check",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test pretty-json.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

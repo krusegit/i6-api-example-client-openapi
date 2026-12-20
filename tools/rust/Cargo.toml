@@ -1,0 +1,37 @@
+# Repository tooling for the Rust examples (not part of what a user copies):
+#   cargo run --manifest-path tools/rust/Cargo.toml -- fetch-spec [--proxy URL]
+#   cargo run --manifest-path tools/rust/Cargo.toml -- generate
+[package]
+name = "i6-rust-codegen"
+version = "0.1.0"
+description = "fetch-spec (snapshot the per-API OpenAPI documents) and generate (run the pinned progenitor)."
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+# A workspace of its own, separate from rust/.
+[workspace]
+
+[dependencies]
+# fetch-spec: one GET over HTTP/2 cleartext with prior knowledge.
+reqwest = { version = "0.13.5", default-features = false, features = ["http2"] }
+# `preserve_order` keeps object keys in the order the proxy served them.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tokio = { version = "1.54.2", features = ["rt"] }
+# generate: progenitor's documented build.rs recipe (Generator + prettyplease).
+openapiv3 = "2.2.0"
+prettyplease = "0.3.0"
+progenitor = { version = "=0.17.1", default-features = false }
+syn = "3.0.10"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+expect_used = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+unwrap_used = "warn"

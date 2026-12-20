@@ -1,0 +1,16 @@
+# Repo tooling for python/, not part of the example: snapshots the per-API OpenAPI
+# documents (fetch_spec.py) and regenerates python/generated/ from them (generate.py).
+[project]
+name = "i6-api-tools-python"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx2[http2]>=2.18.1",
+    # The generator and the ruff it runs as a post-hook are pinned exactly:
+    # both decide the bytes of the committed generated clients.
+    "openapi-python-client==0.30.0",
+    "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false

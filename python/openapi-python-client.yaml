@@ -1,5 +1,0 @@
-# Officially supported openapi-python-client options (see its README, "Configuration").
-# Name overrides: without them the generator derives the names from the
-# document's info.title.
-project_name_override: i6-api-client
-package_name_override: i6_api_client
