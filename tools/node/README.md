@@ -6,16 +6,29 @@ cmd.exe, PowerShell and POSIX shells.
 
 ```sh
 npm ci
-npm run fetch-spec -- --proxy http://127.0.0.1:8080  # ../../openapi/<api>.openapi.json
-npm run generate                                     # ../../node/generated/<api>.ts (openapi-typescript 7.13.0)
-npm run generate:check                               # fail if node/generated is stale
-npm run typecheck                                    # tsc, strict, no emit
-npm test                                             # pretty-json tests (no network)
+npm run fetch-spec -- --proxy https://localhost:38444  # ../../openapi/<api>.openapi.json
+npm run generate                                       # ../../node/generated/<api>.ts (openapi-typescript 7.13.0)
+npm run generate:check                                 # fail if node/generated is stale
+npm run typecheck                                      # tsc, strict, no emit
+npm test                                               # pretty-json tests (no network)
 ```
+
+The proxy's dev certificate is trusted the standard Node way, with no TLS code:
+`NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npm run fetch-spec -- --proxy https://localhost:38444`.
+Fetch over `https://`: each document's `servers` URL is derived from the
+request's scheme and host, so a fetch from `http://127.0.0.1:38444` changes
+that line of the snapshots.
+
+openapi-typescript can also load a document by URL with the same trust:
+`NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npx openapi-typescript https://localhost:38444/echo-alpha/openapi.json ...`
+produces byte-identical output to generating from the snapshot. Without the
+variable it fails with `ResolveError: fetch failed` /
+`unable to verify the first certificate`. The snapshots stay, because they make
+the generated code reviewable and reproducible without a running proxy.
 
 | File | Contents |
 | --- | --- |
-| `fetch-spec.ts` | GETs `<proxy>/<api>/openapi.json` for `echo-alpha` and `echo-beta` over HTTP/2 cleartext (`node:http2`; Node's `fetch` gets `505` from the proxy) and writes the snapshots. `--proxy`, else `I6_PROXY_URL`, else `http://127.0.0.1:8080`. |
+| `fetch-spec.ts` | GETs `<proxy>/<api>/openapi.json` for `echo-alpha` and `echo-beta` with Node's built-in `fetch` and writes the snapshots. `--proxy`, else `I6_BASE_URL`, else `https://localhost:8443`. |
 | `pretty-json.ts` | Re-indents the served JSON |
 | `pretty-json.test.ts` | Its tests |
 

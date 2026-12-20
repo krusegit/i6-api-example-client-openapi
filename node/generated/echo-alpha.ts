@@ -15,7 +15,12 @@ export interface paths {
         put?: never;
         /**
          * Echo a message
-         * @description Returns `message` concatenated `repeat` times (no separator).
+         * @description Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).
+         *
+         *     Errors, checked in this order:
+         *     - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000.
+         *     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
+         *     - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` = characters of the styled message times `repeat`).
          */
         post: operations["echo"];
         delete?: never;
@@ -50,28 +55,57 @@ export interface components {
     schemas: {
         /** @description Message to echo back. */
         EchoRequest: {
-            /** @description Text to echo, at most 10000 characters. */
+            /**
+             * @description Text to echo, at most 10000 characters. Exactly `trigger:quota` fails with
+             *     `QuotaExceeded`; the words `forbidden`, `secret` and `classified` (any
+             *     case) fail with `ForbiddenWord`.
+             */
             message: string;
             /**
              * Format: int32
-             * @description How many times to repeat the message.
+             * @description How many times to repeat the message. The output must not exceed 100000
+             *     characters (`OutputTooLarge`).
              * @default 1
              */
             repeat?: number;
+            /** @default plain */
+            style?: components["schemas"]["EchoStyle"];
         };
         /** @description Echoed message. */
         EchoResponse: {
-            /** @description The message repeated `repeated` times. */
+            /** @description The styled message repeated `repeated` times. */
             message: string;
             /**
              * Format: int64
              * @description Number of repetitions applied.
              */
             repeated: number;
+            style: components["schemas"]["EchoStyle"];
             /** @description Name of the API that served the request. */
             served_by: string;
             /** @description Instance id of the serving process. */
             instance: string;
+        };
+        /**
+         * @description How the message is transformed before it is repeated.
+         * @enum {string}
+         */
+        EchoStyle: "plain" | "shout" | "whisper";
+        /**
+         * @description The message contains a forbidden word (`forbidden`, `secret` or
+         *     `classified`, compared case-insensitively on words split at
+         *     non-alphanumeric characters).
+         */
+        ForbiddenWord: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "ForbiddenWord";
+            /** @description Human-readable message. */
+            message: string;
+            /** @description The forbidden word found (lowercase list entry). */
+            word: string;
         };
         /** @description Identity and uptime of the serving instance. */
         InfoResponse: {
@@ -87,9 +121,128 @@ export interface components {
              */
             uptime_ms: number;
         };
+        /** @description The output would be longer than 100000 characters. */
+        OutputTooLarge: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "OutputTooLarge";
+            /** @description Human-readable message. */
+            message: string;
+            /**
+             * Format: int64
+             * @description The output limit in characters (100000).
+             */
+            max_chars: number;
+            /**
+             * Format: int64
+             * @description Characters the output would have: styled message characters times `repeat`.
+             */
+            requested_chars: number;
+        };
+        /**
+         * @description The echo quota is exhausted: sent when the message is exactly
+         *     `trigger:quota` (a deterministic demo trigger). Retry after `retry_after_ms`.
+         */
+        QuotaExceeded: {
+            /** @enum {string} */
+            code: "QuotaExceeded";
+            /** @description Human-readable message. */
+            message: string;
+            /**
+             * Format: int64
+             * @description Milliseconds to wait before retrying (1000).
+             */
+            retry_after_ms: number;
+        };
+        /**
+         * @description The request body is valid JSON but violates the operation's types or
+         *     constraints: a wrong type, a missing or unknown field, an unknown enum
+         *     value or union variant, or a violated field rule.
+         */
+        ValidationError: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "ValidationError";
+            /** @description Human-readable message. */
+            message: string;
+            /** @description Path of the offending value (`items[2].name`; empty for the whole body). */
+            field: string;
+            /** @description What is wrong with it. */
+            reason: string;
+        };
+        /** @description The request is malformed: the body is not valid JSON, or the target is invalid. */
+        BadRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "BadRequest";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The addressed API, route or operation does not exist. */
+        NotFound: {
+            /** @enum {string} */
+            code: "NotFound";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The path exists, but not for this method. */
+        MethodNotAllowed: {
+            /** @enum {string} */
+            code: "MethodNotAllowed";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The request body exceeds the size limit. */
+        PayloadTooLarge: {
+            /** @enum {string} */
+            code: "PayloadTooLarge";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The request body is not `application/json`. */
+        UnsupportedMediaType: {
+            /** @enum {string} */
+            code: "UnsupportedMediaType";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description Unexpected failure in the API. */
+        InternalError: {
+            /** @enum {string} */
+            code: "InternalError";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The proxy could not reach the API or got an invalid response from it. */
+        BadGateway: {
+            /** @enum {string} */
+            code: "BadGateway";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description No healthy instance of the API, or the proxy is overloaded; retry later. */
+        ServiceUnavailable: {
+            /** @enum {string} */
+            code: "ServiceUnavailable";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The API did not answer in time. */
+        GatewayTimeout: {
+            /** @enum {string} */
+            code: "GatewayTimeout";
+            /** @description Human-readable message. */
+            message: string;
+        };
         /** @description Error body sent with every non-2xx response. */
         ApiError: {
-            /** @description Machine-readable snake_case error code, e.g. `bad_request`. */
+            /** @description Error type name, e.g. `NotFound`. */
             code: string;
             /** @description Human-readable error message. */
             message: string;
@@ -103,7 +256,21 @@ export interface components {
 }
 export type EchoRequest = components['schemas']['EchoRequest'];
 export type EchoResponse = components['schemas']['EchoResponse'];
+export type EchoStyle = components['schemas']['EchoStyle'];
+export type ForbiddenWord = components['schemas']['ForbiddenWord'];
 export type InfoResponse = components['schemas']['InfoResponse'];
+export type OutputTooLarge = components['schemas']['OutputTooLarge'];
+export type QuotaExceeded = components['schemas']['QuotaExceeded'];
+export type ValidationError = components['schemas']['ValidationError'];
+export type BadRequest = components['schemas']['BadRequest'];
+export type NotFound = components['schemas']['NotFound'];
+export type MethodNotAllowed = components['schemas']['MethodNotAllowed'];
+export type PayloadTooLarge = components['schemas']['PayloadTooLarge'];
+export type UnsupportedMediaType = components['schemas']['UnsupportedMediaType'];
+export type InternalError = components['schemas']['InternalError'];
+export type BadGateway = components['schemas']['BadGateway'];
+export type ServiceUnavailable = components['schemas']['ServiceUnavailable'];
+export type GatewayTimeout = components['schemas']['GatewayTimeout'];
 export type ApiError = components['schemas']['ApiError'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -127,6 +294,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EchoResponse"];
+                };
+            };
+            /** @description Error: BadRequest | ValidationError */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequest"] | components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description Error: NotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFound"];
+                };
+            };
+            /** @description Error: PayloadTooLarge */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayloadTooLarge"];
+                };
+            };
+            /** @description Error: UnsupportedMediaType */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsupportedMediaType"];
+                };
+            };
+            /** @description Error: ForbiddenWord | OutputTooLarge */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenWord"] | components["schemas"]["OutputTooLarge"];
+                };
+            };
+            /** @description Error: QuotaExceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotaExceeded"];
+                };
+            };
+            /** @description Error: InternalError */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalError"];
+                };
+            };
+            /** @description Error: BadGateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadGateway"];
+                };
+            };
+            /** @description Error: ServiceUnavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailable"];
+                };
+            };
+            /** @description Error: GatewayTimeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTimeout"];
                 };
             };
             /** @description Error: the i6 error body `{"code","message"}` */
@@ -165,6 +422,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InfoResponse"];
+                };
+            };
+            /** @description Error: NotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFound"];
+                };
+            };
+            /** @description Error: InternalError */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalError"];
+                };
+            };
+            /** @description Error: BadGateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadGateway"];
+                };
+            };
+            /** @description Error: ServiceUnavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailable"];
+                };
+            };
+            /** @description Error: GatewayTimeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTimeout"];
                 };
             };
             /** @description Error: the i6 error body `{"code","message"}` */

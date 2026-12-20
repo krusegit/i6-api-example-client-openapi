@@ -1,34 +1,47 @@
 # i6 API example client: Node.js / TypeScript
 
-The whole example is one file, [`main.ts`](main.ts) (137 lines). This is what
+The whole example is one file, [`main.ts`](main.ts) (177 lines). This is what
 using the i6 platform from TypeScript looks like:
 
 ```ts
-import http2 from "node:http2";
 import createClient from "openapi-fetch";
 import type * as echoAlpha from "./generated/echo-alpha.ts";
 import type * as echoBeta from "./generated/echo-beta.ts";
 
-// One HTTP/2 cleartext session to the proxy, shared by both clients.
-const session = http2.connect(new URL(proxy).origin);
-const fetch = h2cFetch(session); // defined at the bottom of main.ts
-const alpha = createClient<echoAlpha.paths>({ baseUrl: `${proxy}/echo-alpha`, fetch });
-const beta = createClient<echoBeta.paths>({ baseUrl: `${proxy}/echo-beta`, fetch });
+const alpha = createClient<echoAlpha.paths>({ baseUrl: `${base}/echo-alpha` });
+const beta = createClient<echoBeta.paths>({ baseUrl: `${base}/echo-beta` });
 
-const echoRequest: echoAlpha.EchoRequest = { message: "hello i6 ", repeat: 3 };
-const echoed = ok("echo-alpha echo", await alpha.POST("/echo", { body: echoRequest }));
-expect("echo-alpha echo: message", echoed.message, "hello i6 hello i6 hello i6 ");
+const shout: echoAlpha.EchoRequest = { message: "hello i6", repeat: 2, style: "shout" };
+const { data, error, response } = await alpha.POST("/echo", { body: shout });
 
-// `repeat: 0` breaks the spec's `minimum: 1`: HTTP 400, `error` is the generated `ApiError`.
-const { data, error, response } = await alpha.POST("/echo", { body: { message: "hello i6 ", repeat: 0 } });
-console.log(`HTTP ${response.status} code: ${error?.code} message: ${error?.message}`);
+const steps: echoBeta.Transform[] = [{ case: { style: "title" } }, { reverse: {} }, { truncate: { max_chars: 5 } }];
+const transformed = await beta.POST("/transform", { body: { text: "hello world", steps } });
+
+// Typed errors: `error` is the union of the operation's error bodies.
+const { error } = await alpha.POST("/echo", { body: { message: "top secret plan" } });
+if (error?.code === "ForbiddenWord" && "word" in error) console.log(error.word); // "secret"
 ```
 
-`main.ts` reads top to bottom: argument parsing, the two clients, echo-alpha
-`info` and `echo`, echo-beta `info` and `reverse`, the typed error demo, then
-four small helpers: `ok` (the call's `data`, or throw with status and error
-body), `show` (print as JSON), `expect` (throw on a mismatch) and `h2cFetch`
-(about 30 lines, see [h2c](#h2c-nodes-fetch-cannot-talk-to-the-platform)).
+There is no HTTP code in the example: openapi-fetch uses Node's global
+`fetch`, over `https://` or plain `http://`, with default settings.
+
+`main.ts` reads top to bottom: argument parsing, the two clients, eight
+scenarios, each under a `== <title>` header and checked, then small helpers:
+`describe` (a `Transform` step as text), `ok` (the call's `data`, or throw),
+`failed` (the call's `error`, after checking the HTTP status and the
+`x-amzn-errortype` header), `expect` (throw on a mismatch) and `describeError`
+(the network cause of a failed `fetch`).
+
+| Scenario | Request | Checked |
+| --- | --- | --- |
+| `echo (plain)` | `{ message: "hello i6 ", repeat: 3 }`, no `style` | message, `repeated` 3, `style` `plain` (server default) |
+| `echo (style: shout)` | `style: "shout"` | `HELLO I6HELLO I6`, `style` `shout` |
+| `transform` | `case` title, `replace` World→There, `reverse`, `truncate` 5 | result `erehT`, the 4 applied steps (index, kind, step, output), `stats` |
+| `error: ForbiddenWord` | `top secret plan` | 422, `word` `secret` |
+| `error: QuotaExceeded` | `trigger:quota` | 429, `retry_after_ms` 1000 |
+| `error: ValidationError` | `repeat: 101` | 400, `field` `repeat`, `reason` |
+| `error: TooManySteps` | 17 `reverse` steps | 400, `max` 16 |
+| `error: EmptyPattern` | `replace` with `from: ""` | 422, `step_index` 0 |
 
 ## Use it in your own project
 
@@ -43,12 +56,12 @@ body), `show` (print as JSON), `expect` (throw on a mismatch) and `h2cFetch`
    ```
 
 3. Run it with Node 24+ (built-in type stripping, no build step):
-   `node main.ts --proxy http://127.0.0.1:8080`.
+   `node main.ts https://localhost:8443`.
 
-The base URL is always set explicitly to `<proxy>/<api>`. The specs' `servers`
-entry is absolute (`http://127.0.0.1:8080/echo-alpha`, the proxy address at
-snapshot time) and is never used; neither openapi-typescript nor openapi-fetch
-reads it anyway.
+The base URL of each client is always set explicitly to `<base>/<api>`. The
+documents' `servers` entry (`https://localhost:38444/echo-alpha`, from the
+host the snapshot was fetched from) is never used; neither openapi-typescript
+nor openapi-fetch reads it anyway.
 
 ## Commands
 
@@ -57,14 +70,29 @@ From this `node/` directory (cmd.exe, PowerShell and POSIX shells):
 ```sh
 npm ci                                       # install the locked versions
 npm run typecheck                            # tsc, strict, no emit
-npm start -- --proxy http://127.0.0.1:8080   # run the example
+npm start -- https://localhost:8443          # run the example
 ```
 
-`i6-example [--proxy URL] [--help]`: the proxy is `--proxy`, else
-`I6_PROXY_URL`, else `http://127.0.0.1:8080`. Exit code `0` = everything
+`i6-example [BASE_URL] [--help]`: the base URL is the argument, else
+`I6_BASE_URL`, else `https://localhost:8443`. Exit code `0` = everything
 matched, `1` = an unexpected answer or the platform is unreachable (one-line
 message, no stack trace), `2` = bad arguments. There are no unit tests: the
 live run is the test.
+
+The platform's development certificate is trusted through Node's standard
+environment variable, not in code:
+
+```sh
+NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem node main.ts https://localhost:38444
+node main.ts http://127.0.0.1:38444          # cleartext HTTP/1.1, no CA needed
+```
+
+Without the variable, the run stops with
+`error: cannot reach https://localhost:38444: unable to verify the first certificate; ...`.
+A closed port gives `error: cannot reach https://localhost:59999: ECONNREFUSED`.
+Port 9 never gets that far: Node's `fetch` follows the Fetch standard's
+"bad port" list and refuses it before connecting
+(`error: cannot reach https://localhost:9: bad port`).
 
 ## Layout
 
@@ -86,9 +114,9 @@ own repository would:
 ```sh
 cd ../tools/node
 npm ci
-npm run fetch-spec -- --proxy http://127.0.0.1:8080  # refresh ../../openapi/<api>.openapi.json
-npm run generate                                     # rewrite ../../node/generated/*.ts
-npm run generate:check                               # fail if generated code is stale
+NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npm run fetch-spec -- --proxy https://localhost:38444
+npm run generate          # rewrite ../../node/generated/*.ts
+npm run generate:check    # fail if generated code is stale
 ```
 
 `npm run generate` runs openapi-typescript 7.13.0 once per API:
@@ -99,125 +127,88 @@ openapi-typescript ../../openapi/echo-beta.openapi.json  --root-types --root-typ
 ```
 
 - `--root-types --root-types-no-schema-prefix` exports every schema as a
-  top-level alias (`export type EchoRequest = components['schemas']['EchoRequest']`),
-  so code writes `echoAlpha.EchoRequest` instead of
-  `echoAlpha.components["schemas"]["EchoRequest"]`. Without the second flag
-  the alias is `SchemaEchoRequest`.
-- `--default-non-nullable false` is still needed (finding 2 below).
+  top-level alias (`export type EchoRequest = components['schemas']['EchoRequest']`).
+- `--default-non-nullable false`: see finding 6.
 
-Generated code is committed, and generation is deterministic (running it twice
-leaves no diff).
+openapi-typescript can also read the document straight from the proxy, with
+the same `NODE_EXTRA_CA_CERTS` trust; the output is byte-identical. Generated
+code is committed, and generation is deterministic.
 
 ## Generator choice
 
 | Package | Version | Where | Role |
 | --- | --- | --- | --- |
 | `openapi-typescript` | 7.13.0 | `tools/node` | Generates TypeScript types (`paths`, `components`, `operations`, root aliases) |
-| `openapi-fetch` | 0.17.0 | `node` | Small runtime client typed by `paths` |
+| `openapi-fetch` | 0.17.0 | `node` | Small runtime client typed by `paths`, on the global `fetch` |
 | `typescript` | 5.9.3 | both | Type checking only |
 | `@types/node` | 24.19.5 | both | Node 24 typings |
 
-This pair is the most widely used "types only, no runtime codegen" option for
-TypeScript. The generated files contain only types, so they are erased at
-runtime and import cleanly under Node's type stripping (`erasableSyntaxOnly`).
-TypeScript stays on 5.9.3 because openapi-typescript 7.13.0 declares
-`peerDependencies: { "typescript": "^5.x" }`; installing it next to
-`typescript@7.1.2` fails with npm `ERESOLVE`.
+The generated files contain only types, so they are erased at runtime and
+import cleanly under Node's type stripping (`erasableSyntaxOnly`). TypeScript
+stays on 5.9.x because openapi-typescript 7.13.0 declares
+`peerDependencies: { "typescript": "^5.x" }`.
 
-## h2c: Node's `fetch` cannot talk to the platform
+## Findings: openapi-typescript / openapi-fetch with the i6 documents
 
-The proxy speaks HTTP/2 cleartext with prior knowledge only. Node's built-in
-`fetch` (undici) does HTTP/2 only over TLS, so it sends HTTP/1.1 and gets
-`505`. openapi-fetch's `fetch` option is the supported way around it: `h2cFetch`
-in `main.ts` adapts one `node:http2` session (shared by both clients, closed at
-the end) to `(Request) => Promise<Response>` and turns connection failures into
-`HTTP/2 request to <url> failed: <socket error>`.
+Generation prints no warnings, and the output passes the strict
+`tsconfig.json` (`strict`, `noUncheckedIndexedAccess`,
+`exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, ...)
+without `skipLibCheck`.
 
-## Findings: the per-API specs with openapi-typescript / openapi-fetch
-
-Generation prints no warnings or errors, only:
-
-```text
-✨ openapi-typescript 7.13.0
-🚀 ../../openapi/echo-alpha.openapi.json → ../../node/generated/echo-alpha.ts [80.6ms]
-✨ openapi-typescript 7.13.0
-🚀 ../../openapi/echo-beta.openapi.json → ../../node/generated/echo-beta.ts [101ms]
-```
-
-and the output passes the strict `tsconfig.json` (`strict`,
-`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
-`noPropertyAccessFromIndexSignature`, ...) without `skipLibCheck`.
-
-### Resolved by the per-API specs
-
-- **Unprefixed names.** One document per API gives one module per API:
-  `echoAlpha.EchoRequest`, `echoBeta.ReverseRequest`, paths `/info`, `/echo`,
-  `/reverse` relative to `<proxy>/<api>`. Before: `EchoAlphaEchoRequest` and
-  `api.POST("/echo-alpha/echo")` on a single client for everything.
-- **Flat error body.** `ApiError` is `{ code: string; message: string }`, so the
-  error demo reads `error.code` / `error.message` (before: `error.error.code`).
-- **`4XX` + `5XX` instead of `default`.** openapi-fetch types `error` as
-  `ApiError` for both ranges and `data` as the `200` schema. The live demo:
-  `== echo-alpha echo with repeat 0 -> HTTP 400` /
-  `code: bad_request` /
-  ``message: invalid request body at `repeat`: must be at least 1, got 0``.
-- **JSON 505.** A client that forgets h2c now gets a readable, typed error
-  instead of an opaque failure. openapi-fetch with Node's default `fetch`:
-  `505 {"code":"http_version_not_supported","message":"This server only speaks HTTP/2 with prior knowledge (h2c). Retry with HTTP/2, e.g. curl --http2-prior-knowledge."}`
-- **`int32` for small ranges.** `repeat` (1..100) is `Format: int32` in the
-  JSDoc. TypeScript has only `number`, so the type itself does not change.
-- **Absolute `servers`.** Harmless here: neither tool reads `servers`
-  (`grep -n "8080\|servers" generated/*.ts` finds nothing), and `baseUrl` is
-  always `<proxy>/<api>`.
-
-### Still problematic
-
-1. **openapi-fetch calls operations by path and method, not by operationId.**
-   The call is `alpha.POST("/echo", ...)`, never `alpha.echo(...)`. The
-   operationIds only appear as `operations["echo"]` in the generated types.
-   This is how the library works, not a spec problem; a wrong path is still a
-   compile error: `error TS2345: Argument of type '"/echo-alpha/echo"' is not
-   assignable to parameter of type '"/echo"'.`
-2. **`default` makes request properties required (generator default).**
-   openapi-typescript 7 defaults to `defaultNonNullable: true`, which treats a
-   property with a `default` as required, also in request bodies. Without
-   `--default-non-nullable false`, `repeat` becomes `repeat: number` and
-   omitting it fails:
-
-   ```text
-   error TS2741: Property 'repeat' is missing in type '{ message: string; }' but required in type '{ message: string; repeat: number; }'.
-   error TS2741: Property 'uppercase' is missing in type '{ text: string; tags: never[]; }' but required in type '{ text: string; tags: string[]; uppercase: boolean; }'.
-   ```
-
-   With the flag the types are `repeat?: number` / `uppercase?: boolean`, as in
-   the spec.
-3. **Constraints are dropped.** `minimum`/`maximum`/`maxLength`/`maxItems`
-   are not in the types (only `Format:` and `@default` in JSDoc), so
-   `repeat: 0` type-checks; the server rejects it with HTTP 400 (the error demo).
-4. **64-bit integers become `number`.** `uptime_ms` and `char_count` are
-   `int64` with no maximum; openapi-typescript emits `number`, and
-   `JSON.parse` loses precision above 2^53−1 anyway.
-5. **`additionalProperties: false` is not enforced on inline bodies.**
+1. **Enum: a string-literal union.** `EchoStyle: "plain" | "shout" | "whisper"`;
+   `style: "loud"` fails with `error TS2322: Type '"loud"' is not assignable to type '"plain" | "shout" | "whisper"'.`
+   The `allOf: [{ $ref: EchoStyle }]` wrapper (needed for `default` next to a
+   `$ref`) does no harm: the property is `style?: components["schemas"]["EchoStyle"]`
+   with `@default plain` in JSDoc. There is no runtime list of the values.
+2. **Transform (`oneOf` of single-key objects, no discriminator): a plain
+   union.** `Transform = { reverse: Reverse } | { case: Case } | { replace: Replace } | { truncate: Truncate }`
+   with `Reverse = Record<string, never>`. Steps are object literals
+   (`{ case: { style: "title" } }`, `{ reverse: {} }`); `{}` is rejected, and
+   `applied[].step` is narrowed with `"case" in step` (see `describe`). Not
+   enforced: exactly one key. `{ reverse: {}, case: { style: "upper" } }`
+   type-checks as a `Transform`. `AppliedStep.kind` (`StepKind`) is a separate
+   union with no type-level link to the key of `step`.
+3. **`stats` map.** `stats: { [key: string]: number }`. With
+   `noPropertyAccessFromIndexSignature` it is read as `stats["chars_in"]`, and
+   with `noUncheckedIndexedAccess` that is `number | undefined`.
+4. **Error responses.** openapi-fetch returns `{ data, error, response }`;
+   `error` is the union of the bodies of *every* error status of the
+   operation (`BadRequest | ValidationError | NotFound | ... | ForbiddenWord |
+   OutputTooLarge | QuotaExceeded | ... | ApiError`), not of the status that
+   came back:
+   - Not correlated with `response.status` (a plain `number`):
+     `if (response.status === 429 && error) error.retry_after_ms` fails with
+     `error TS2339: Property 'retry_after_ms' does not exist on type ... Property 'retry_after_ms' does not exist on type '{ code: "InternalError"; message: string; }'.`
+   - The `code` discriminators are literal types (`code: "ForbiddenWord"`), but
+     the 4XX/5XX fallback `ApiError` has `code: string`, so the union of codes
+     is just `string` and `code === "ForbiddenWord"` leaves
+     `ForbiddenWord | ApiError`:
+     `error TS2339: Property 'word' does not exist on type '{ code: string; message: string; } | { code: "ForbiddenWord"; message: string; word: string; }'.`
+     `main.ts` checks `code` and then the variant's own field
+     (`"word" in error`), which narrows to `ForbiddenWord` without a cast.
+     For `EmptyPattern` both are needed: `ResultTooLarge` has `step_index` too.
+5. **Not in the types:** the `x-amzn-errortype` header (the documents do not
+   declare it; every response has only `headers: { [name: string]: unknown }`),
+   so `main.ts` reads it from the plain `Response` and checks it equals
+   `code`; and `x-i6-error` (`retryable: true` on `QuotaExceeded`), which
+   openapi-typescript drops. Retryability is only in the operation's
+   description text ("`QuotaExceeded` (429, retryable)").
+6. **Defaults.** openapi-typescript 7 defaults to `defaultNonNullable: true`,
+   which also makes request properties with a `default` required. Without
+   `--default-non-nullable false`, `main.ts` fails with
+   `error TS2741: Property 'style' is missing in type '{ message: string; repeat: number; }' but required in type '{ message: string; repeat: number; style: "plain" | "shout" | "whisper"; }'.`
+   With the flag, `repeat?: number` and `style?: EchoStyle`; the defaults
+   (`1`, `plain`) are only JSDoc `@default`, nothing is sent when omitted, and
+   the server applies them (the plain scenario gets `style: "plain"` back).
+7. **Integer ranges are dropped.** `int64` + `minimum: 0` (+ `maximum: 4294967295`)
+   and `int32` 1..100 are all `number` with a `Format:` JSDoc line;
+   `repeat: 101` type-checks and the server answers `ValidationError`. 64-bit
+   values above 2^53−1 would also lose precision in `JSON.parse`.
+8. **Calls by path, not operationId.** `alpha.POST("/echo", ...)`; a wrong
+   path is a compile error (`TS2345`).
+9. **`additionalProperties: false` is not enforced on inline bodies.**
    `alpha.POST("/echo", { body: { message: "x", extra: 1 } })` type-checks;
-   the same literal typed as `echoAlpha.EchoRequest` fails with
-   `error TS2353: Object literal may only specify known properties, and 'extra' does not exist in type '{ message: string; repeat?: number; }'.`
+   the same literal typed as `echoAlpha.EchoRequest` fails with `TS2353`.
    That is why `main.ts` builds requests as typed variables.
-6. **Defaults exist only as JSDoc `@default`.** A caller that omits `repeat`
-   or `uppercase` has to know from the docs that the server uses `1` / `false`.
-   `main.ts` passes both explicitly.
-7. **Optional properties have no `| undefined`.** Under
-   `exactOptionalPropertyTypes` you omit them instead of passing `undefined`:
-   `error TS2375: Type '{ message: string; repeat: number | undefined; }' is not assignable to type '{ message: string; repeat?: number; }' with 'exactOptionalPropertyTypes: true'.`
-8. **Shared schemas are duplicated per API.** `echoAlpha.InfoResponse` /
-   `echoBeta.InfoResponse` and the two `ApiError`s are separate (structurally
-   identical) types, which is a consequence of one document per API.
-9. **openapi-typescript cannot load the spec from the proxy.** It fetches
-   URLs with Node's `fetch` (HTTP/1.1), so
-   `openapi-typescript http://127.0.0.1:28471/echo-alpha/openapi.json` fails with
-   `ResolveError: Failed to load http://127.0.0.1:28471/echo-alpha/openapi.json: 505 HTTP Version Not Supported`.
-   Download the document over h2c first (`curl --http2-prior-knowledge`, or
-   `tools/node`'s `fetch-spec`) and generate from the file.
-10. **The error type trusts the spec.** openapi-fetch puts any non-2xx body in
-   `error`, typed `ApiError`. A non-JSON body from something in between would
-   be a string at runtime despite the type. The platform's own errors are
-   always JSON.
+10. **Shared schemas are duplicated per API** (`echoAlpha.ValidationError`,
+    `echoBeta.ValidationError`, ...), structurally identical.

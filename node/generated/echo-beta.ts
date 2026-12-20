@@ -44,10 +44,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a pipeline of text transformations
+         * @description Applies `steps` to `text` in order and returns the result, every step's output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters).
+         *
+         *     Errors:
+         *     - `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
+         *     - `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
+         *     - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
+         *     Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+         */
+        post: operations["transform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One applied step and its output. */
+        AppliedStep: {
+            /**
+             * Format: int64
+             * @description Index of the step in `steps` (from 0).
+             */
+            step_index: number;
+            kind: components["schemas"]["StepKind"];
+            step: components["schemas"]["Transform"];
+            /** @description The text after this step. */
+            output: string;
+        };
+        /** @description Change the letter case of the text. */
+        Case: {
+            style: components["schemas"]["CaseStyle"];
+        };
+        /**
+         * @description A letter case.
+         * @enum {string}
+         */
+        CaseStyle: "upper" | "lower" | "title";
+        /** @description A `replace` step has an empty `from` pattern. */
+        EmptyPattern: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "EmptyPattern";
+            /** @description Human-readable message. */
+            message: string;
+            /**
+             * Format: int64
+             * @description Index of the offending step.
+             */
+            step_index: number;
+        };
         /** @description Identity and uptime of the serving instance. */
         InfoResponse: {
             /** @description API name. */
@@ -62,6 +124,38 @@ export interface components {
              */
             uptime_ms: number;
         };
+        /** @description Replace every (non-overlapping, left to right) occurrence of `from` by `to`. */
+        Replace: {
+            /** @description The pattern, 1 to 64 characters (empty fails with `EmptyPattern`). */
+            from: string;
+            /** @description The replacement, at most 64 characters. */
+            to: string;
+        };
+        /**
+         * @description A step's result is longer than 10000 characters (replacements could
+         *     otherwise grow the text exponentially).
+         */
+        ResultTooLarge: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "ResultTooLarge";
+            /** @description Human-readable message. */
+            message: string;
+            /**
+             * Format: int64
+             * @description Index of the step whose result is too large.
+             */
+            step_index: number;
+            /**
+             * Format: int64
+             * @description The limit in characters (10000).
+             */
+            max_chars: number;
+        };
+        /** @description Reverse the text by Unicode scalar value. */
+        Reverse: Record<string, never>;
         /** @description Text to reverse. */
         ReverseRequest: {
             /** @description Text to reverse (by Unicode scalar value), at most 10000 characters. */
@@ -90,9 +184,159 @@ export interface components {
             /** @description Instance id of the serving process. */
             instance: string;
         };
+        /**
+         * @description The kind of a step.
+         * @enum {string}
+         */
+        StepKind: "reverse" | "case" | "replace" | "truncate";
+        /** @description The pipeline has more than 16 steps. */
+        TooManySteps: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "TooManySteps";
+            /** @description Human-readable message. */
+            message: string;
+            /**
+             * Format: int64
+             * @description The most steps allowed (16).
+             */
+            max: number;
+        };
+        /** @description One step: an object with exactly one key naming the step. */
+        Transform: {
+            reverse: components["schemas"]["Reverse"];
+        } | {
+            case: components["schemas"]["Case"];
+        } | {
+            replace: components["schemas"]["Replace"];
+        } | {
+            truncate: components["schemas"]["Truncate"];
+        };
+        /** @description A text and the pipeline of steps to apply to it, in order. */
+        TransformRequest: {
+            /** @description Input text, at most 10000 characters. */
+            text: string;
+            /**
+             * @description Steps applied in order. More than 16 fail with `TooManySteps`
+             *     (more than 64 are rejected as invalid).
+             */
+            steps: components["schemas"]["Transform"][];
+        };
+        /** @description The transformed text, every intermediate result and statistics. */
+        TransformResponse: {
+            /** @description The text after the last step (the input if there are no steps). */
+            result: string;
+            /** @description Every step with its output, in order. */
+            applied: components["schemas"]["AppliedStep"][];
+            /**
+             * @description `chars_in` (input characters), `chars_out` (result characters) and
+             *     `steps` (steps applied).
+             */
+            stats: {
+                [key: string]: number;
+            };
+            /** @description Name of the API that served the request. */
+            served_by: string;
+            /** @description Instance id of the serving process. */
+            instance: string;
+        };
+        /** @description Keep the first `max_chars` characters (Unicode scalar values). */
+        Truncate: {
+            /**
+             * Format: int64
+             * @description Characters to keep.
+             */
+            max_chars: number;
+        };
+        /**
+         * @description The request body is valid JSON but violates the operation's types or
+         *     constraints: a wrong type, a missing or unknown field, an unknown enum
+         *     value or union variant, or a violated field rule.
+         */
+        ValidationError: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "ValidationError";
+            /** @description Human-readable message. */
+            message: string;
+            /** @description Path of the offending value (`items[2].name`; empty for the whole body). */
+            field: string;
+            /** @description What is wrong with it. */
+            reason: string;
+        };
+        /** @description The request is malformed: the body is not valid JSON, or the target is invalid. */
+        BadRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            code: "BadRequest";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The addressed API, route or operation does not exist. */
+        NotFound: {
+            /** @enum {string} */
+            code: "NotFound";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The path exists, but not for this method. */
+        MethodNotAllowed: {
+            /** @enum {string} */
+            code: "MethodNotAllowed";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The request body exceeds the size limit. */
+        PayloadTooLarge: {
+            /** @enum {string} */
+            code: "PayloadTooLarge";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The request body is not `application/json`. */
+        UnsupportedMediaType: {
+            /** @enum {string} */
+            code: "UnsupportedMediaType";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description Unexpected failure in the API. */
+        InternalError: {
+            /** @enum {string} */
+            code: "InternalError";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The proxy could not reach the API or got an invalid response from it. */
+        BadGateway: {
+            /** @enum {string} */
+            code: "BadGateway";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description No healthy instance of the API, or the proxy is overloaded; retry later. */
+        ServiceUnavailable: {
+            /** @enum {string} */
+            code: "ServiceUnavailable";
+            /** @description Human-readable message. */
+            message: string;
+        };
+        /** @description The API did not answer in time. */
+        GatewayTimeout: {
+            /** @enum {string} */
+            code: "GatewayTimeout";
+            /** @description Human-readable message. */
+            message: string;
+        };
         /** @description Error body sent with every non-2xx response. */
         ApiError: {
-            /** @description Machine-readable snake_case error code, e.g. `bad_request`. */
+            /** @description Error type name, e.g. `NotFound`. */
             code: string;
             /** @description Human-readable error message. */
             message: string;
@@ -104,9 +348,32 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type AppliedStep = components['schemas']['AppliedStep'];
+export type Case = components['schemas']['Case'];
+export type CaseStyle = components['schemas']['CaseStyle'];
+export type EmptyPattern = components['schemas']['EmptyPattern'];
 export type InfoResponse = components['schemas']['InfoResponse'];
+export type Replace = components['schemas']['Replace'];
+export type ResultTooLarge = components['schemas']['ResultTooLarge'];
+export type Reverse = components['schemas']['Reverse'];
 export type ReverseRequest = components['schemas']['ReverseRequest'];
 export type ReverseResponse = components['schemas']['ReverseResponse'];
+export type StepKind = components['schemas']['StepKind'];
+export type TooManySteps = components['schemas']['TooManySteps'];
+export type Transform = components['schemas']['Transform'];
+export type TransformRequest = components['schemas']['TransformRequest'];
+export type TransformResponse = components['schemas']['TransformResponse'];
+export type Truncate = components['schemas']['Truncate'];
+export type ValidationError = components['schemas']['ValidationError'];
+export type BadRequest = components['schemas']['BadRequest'];
+export type NotFound = components['schemas']['NotFound'];
+export type MethodNotAllowed = components['schemas']['MethodNotAllowed'];
+export type PayloadTooLarge = components['schemas']['PayloadTooLarge'];
+export type UnsupportedMediaType = components['schemas']['UnsupportedMediaType'];
+export type InternalError = components['schemas']['InternalError'];
+export type BadGateway = components['schemas']['BadGateway'];
+export type ServiceUnavailable = components['schemas']['ServiceUnavailable'];
+export type GatewayTimeout = components['schemas']['GatewayTimeout'];
 export type ApiError = components['schemas']['ApiError'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -126,6 +393,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InfoResponse"];
+                };
+            };
+            /** @description Error: NotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFound"];
+                };
+            };
+            /** @description Error: InternalError */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalError"];
+                };
+            };
+            /** @description Error: BadGateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadGateway"];
+                };
+            };
+            /** @description Error: ServiceUnavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailable"];
+                };
+            };
+            /** @description Error: GatewayTimeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTimeout"];
                 };
             };
             /** @description Error: the i6 error body `{"code","message"}` */
@@ -168,6 +480,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReverseResponse"];
+                };
+            };
+            /** @description Error: BadRequest | ValidationError */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequest"] | components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description Error: NotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFound"];
+                };
+            };
+            /** @description Error: PayloadTooLarge */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayloadTooLarge"];
+                };
+            };
+            /** @description Error: UnsupportedMediaType */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsupportedMediaType"];
+                };
+            };
+            /** @description Error: InternalError */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalError"];
+                };
+            };
+            /** @description Error: BadGateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadGateway"];
+                };
+            };
+            /** @description Error: ServiceUnavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailable"];
+                };
+            };
+            /** @description Error: GatewayTimeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTimeout"];
+                };
+            };
+            /** @description Error: the i6 error body `{"code","message"}` */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error: the i6 error body `{"code","message"}` */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    transform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransformRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransformResponse"];
+                };
+            };
+            /** @description Error: BadRequest | TooManySteps | ValidationError */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequest"] | components["schemas"]["TooManySteps"] | components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description Error: NotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFound"];
+                };
+            };
+            /** @description Error: PayloadTooLarge */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayloadTooLarge"];
+                };
+            };
+            /** @description Error: UnsupportedMediaType */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsupportedMediaType"];
+                };
+            };
+            /** @description Error: EmptyPattern | ResultTooLarge */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyPattern"] | components["schemas"]["ResultTooLarge"];
+                };
+            };
+            /** @description Error: InternalError */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalError"];
+                };
+            };
+            /** @description Error: BadGateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadGateway"];
+                };
+            };
+            /** @description Error: ServiceUnavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceUnavailable"];
+                };
+            };
+            /** @description Error: GatewayTimeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTimeout"];
                 };
             };
             /** @description Error: the i6 error body `{"code","message"}` */
