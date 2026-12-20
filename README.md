@@ -202,7 +202,7 @@ running it twice leaves no diff. **Generated code is committed** and never edite
 ## Findings
 
 What each generator makes of the new API features, checked against the generated code
-and the live platform (proxy and echo APIs at i6-api `bcb9e21`). 🆕 marks a row that
+and the live platform (proxy and echo APIs at i6-api `c0defc9`). 🆕 marks a row that
 changed with this round's declared `x-amzn-errortype`/`Retry-After` headers. The documents are used exactly as served; the only input change
 anywhere is the progenitor error-merging step, which runs in memory and is documented
 below. The language READMEs have the exact generator output.
@@ -327,7 +327,7 @@ connection). The old `node:http2` fetch adapter is gone.
   `SSL_CERT_FILE`). No TLS code. On macOS/Windows the verifier asks the OS and ignores
   `SSL_CERT_FILE` (documented, not tested).
 
-### Changed in this round (declared error headers, platform `bcb9e21`)
+### Changed in this round (declared error headers, platform `c0defc9`)
 
 - **Snapshots are stable:** fetched with `Host: localhost:8443`, so `servers` (and Kiota's
   baked-in base URL) no longer carries the port of the fetch.
