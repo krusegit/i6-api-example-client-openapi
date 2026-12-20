@@ -24,4 +24,4 @@ Each subdirectory serves one language and does two steps:
 | [`dotnet/`](dotnet/README.md) | Kiota 1.40.0 (local dotnet tool) | `dotnet tool restore`, `dotnet run --project FetchSpec -- --proxy URL`, `dotnet run --project Generate` |
 | [`node/`](node/README.md) | openapi-typescript 7.13.0 | `npm ci`, `npm run fetch-spec -- --proxy URL`, `npm run generate`, `npm run generate:check` |
 | `python/` | openapi-python-client 0.30.0 | `uv run fetch_spec.py --proxy URL`, `uv run generate.py` (configs: `echo-alpha.yaml`, `echo-beta.yaml`) |
-| `rust/` | progenitor 0.17.1 (library) + prettyplease | `cargo run -- fetch-spec --proxy URL`, `cargo run -- generate` |
+| `rust/` | progenitor 0.17.1 (library) + prettyplease, after merging each operation's error schemas into one `oneOf` in memory (`src/merge_errors.rs`; progenitor panics otherwise, see the top-level README) | `cargo run -- fetch-spec --proxy URL`, `cargo run -- generate` |

@@ -13,121 +13,134 @@ whole example is **one file** that you can copy into your own project.
 
 ## What using the platform looks like
 
-Each snippet below is the core of that language's single example file. The full file
-also prints every answer, checks it, and exits non-zero on anything unexpected.
+Each snippet is the core of that language's single example file. The full file runs all
+eight [scenarios](#what-every-example-does), prints every answer, checks it and exits
+non-zero on anything unexpected. **No example configures HTTP or TLS**: each uses its
+language's standard HTTP stack with default settings, over `https://` (HTTP/2 or HTTP/1.1
+via ALPN) or `http://` (HTTP/1.1).
 
 ### C# (Kiota): [`dotnet/example/Program.cs`](dotnet/example/Program.cs)
 
 ```csharp
-using var http = KiotaClientFactory.Create();
-http.DefaultRequestVersion = HttpVersion.Version20;                  // h2c: HTTP/2 only,
-http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;   // no HTTP/1.1 fallback
-
-IRequestAdapter H2cAdapter(string api) =>
-    new DefaultRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
-    { BaseUrl = new Uri(proxy, api).AbsoluteUri };
-
-var alpha = new EchoAlphaClient(H2cAdapter("echo-alpha"));
-var reply = await alpha.Echo.PostAsync(new EchoRequest { Message = "hello i6 ", Repeat = 3 });
+using var adapter = new DefaultRequestAdapter(new AnonymousAuthenticationProvider()) { BaseUrl = $"{root}/echo-alpha" };
+var alpha = new EchoAlphaClient(adapter);
+var shout = await alpha.Echo.PostAsync(new EchoRequest { Message = "hello i6", Repeat = 2, Style = EchoStyle.Shout });
 
 try
 {
-    await alpha.Echo.PostAsync(new EchoRequest { Message = "hello i6 ", Repeat = 0 });
+    await alpha.Echo.PostAsync(new EchoRequest { Message = "trigger:quota" },
+        c => c.Options.Add(new RetryHandlerOption { MaxRetry = 0 }));   // else Kiota retries 429 itself
 }
-catch (ApiError error)   // generated; HTTP 400 {"code","message"}
+catch (QuotaExceeded e)   // generated exception class for the 429 response
 {
-    Console.WriteLine($"HTTP {error.ResponseStatusCode} {error.Code}: {error.MessageEscaped}");
+    Console.WriteLine($"HTTP {e.ResponseStatusCode} {e.Code}: retry_after_ms {e.RetryAfterMs}");
 }
 ```
 
 ### TypeScript (openapi-typescript + openapi-fetch): [`node/main.ts`](node/main.ts)
 
 ```ts
-import createClient from "openapi-fetch";
-import type * as echoAlpha from "./generated/echo-alpha.ts";
+const beta = createClient<echoBeta.paths>({ baseUrl: `${base}/echo-beta` });   // Node's global fetch
+const steps: echoBeta.Transform[] = [
+  { case: { style: "title" } }, { replace: { from: "World", to: "There" } }, { reverse: {} }, { truncate: { max_chars: 5 } },
+];
+const { data, error, response } = await beta.POST("/transform", { body: { text: "hello world", steps } });
 
-const session = http2.connect(new URL(proxy).origin);   // h2c, via a small fetch adapter in the file
-const alpha = createClient<echoAlpha.paths>({ baseUrl: `${proxy}/echo-alpha`, fetch: h2cFetch(session) });
-
-const echoRequest: echoAlpha.EchoRequest = { message: "hello i6 ", repeat: 3 };
-const echoed = ok("echo-alpha echo", await alpha.POST("/echo", { body: echoRequest }));   // ok(): data, else throw
-
-const { data, error, response } = await alpha.POST("/echo", { body: { message: "hello i6 ", repeat: 0 } });
-if (error === undefined) throw new Error(`echo with repeat 0: expected an error, got ${JSON.stringify(data)}`);
-console.log(`code: ${error.code}\nmessage: ${error.message}`);   // HTTP 400, error is the generated ApiError
+// `error` is the union of every error body of the operation; `code` plus the variant's own field narrows it.
+if (error && error.code === "EmptyPattern" && "step_index" in error) console.log(error.step_index);
 ```
 
 ### Python (openapi-python-client): [`python/main.py`](python/main.py)
 
 ```python
 from echo_alpha import Client as AlphaClient
-from echo_alpha.api.echo_alpha import echo
-from echo_alpha.models import ApiError, EchoRequest
+from echo_alpha.api.default import echo
+from echo_alpha.models import EchoRequest, ForbiddenWord
 
-H2C = {"http1": False, "http2": True}   # h2c: needs httpx2[http2]
-
-alpha = AlphaClient(base_url=f"{proxy}/echo-alpha", httpx_args=H2C)
+alpha = AlphaClient(base_url=f"{base}/echo-alpha")   # plain httpx2 defaults
 with alpha:
-    echoed = echo.sync(client=alpha, body=EchoRequest(message="hello i6 ", repeat=3))
-
-    reply = echo.sync_detailed(client=alpha, body=EchoRequest(message="hello i6 ", repeat=0))
-    error = reply.parsed   # HTTP 400, decoded as the generated ApiError
-    if reply.status_code != 400 or not isinstance(error, ApiError):
-        sys.exit(f"error: expected HTTP 400 + ApiError, got {reply.status_code}")
-    print(f"code: {error.code}, message: {error.message}")
+    reply = echo.sync_detailed(client=alpha, body=EchoRequest(message="top secret plan"))
+    # reply.parsed is decoded per status: 422 -> ForbiddenWord | OutputTooLarge
+    if reply.status_code == 422 and isinstance(reply.parsed, ForbiddenWord):
+        print(reply.parsed.word)
 ```
 
 ### Rust (progenitor): [`rust/idiomatic/src/main.rs`](rust/idiomatic/src/main.rs)
 
 ```rust
-let http = reqwest::Client::builder().http2_prior_knowledge().build()?;   // h2c
-let alpha = echo_alpha::Client::new_with_client(&format!("{proxy}/echo-alpha"), http.clone());
-
-let request = echo_alpha::types::EchoRequest {
-    message: "hello i6 ".parse()?,             // length-checked newtype (maxLength)
-    repeat: NonZeroU32::new(3).unwrap(),       // `repeat: 0` can't even be built
+let alpha = echo_alpha::Client::new(&format!("{base}/echo-alpha"))?;   // reqwest defaults (rustls)
+let request = EchoRequest {
+    message: "top secret plan".parse()?,       // length-checked newtype (maxLength)
+    repeat: NonZeroU32::new(1).unwrap(),       // no builder, no Option: defaults are written out
+    style: EchoStyle::Plain,
 };
-let echoed = alpha.echo(&request).await?.into_inner();
-
-let request = echo_alpha::types::EchoRequest { message: "hello i6 ".parse()?, repeat: NonZeroU32::new(101).unwrap() };
 match alpha.echo(&request).await {
-    Err(echo_alpha::Error::ErrorResponse(response)) => {
-        let status = response.status();          // 400
-        let error = response.into_inner();       // types::ApiError { code, message }
-    }
-    other => panic!("expected HTTP 400, got {other:?}"),
+    Err(echo_alpha::Error::ErrorResponse(response)) => match response.into_inner() {
+        EchoError::ForbiddenWord(error) => println!("word: {}", error.word),   // see "progenitor" below
+        other => panic!("expected ForbiddenWord, got {other:?}"),
+    },
+    other => panic!("expected HTTP 422, got {other:?}"),
 }
 ```
 
-[`rust/functional/src/main.rs`](rust/functional/src/main.rs) does the same thing in a strictly
-functional style. It has a pure core (a `ProxyUrl` newtype, a reference model, an exhaustive
-`match` on the generated `Error`, an `Outcome` enum) and a thin async shell, and it builds
-with clippy pedantic plus no-panic lints. See [`rust/README.md`](rust/README.md) for the two
-versions side by side.
+[`rust/functional/src/main.rs`](rust/functional/src/main.rs) does the same in a strictly
+functional style: a table of scenarios, pure observation functions with exhaustive
+`match`es on the generated types, a thin async shell, clippy pedantic plus no-panic lints.
+See [`rust/README.md`](rust/README.md).
 
 ## Using an example in your own project
 
 Each language README starts with a "use it in your own project" section. The steps are
 the same in every language:
 
-1. Download each API's document **over h2c**:
-   `curl --http2-prior-knowledge -o echo-alpha.openapi.json http://127.0.0.1:8080/echo-alpha/openapi.json`.
-   The generators can't fetch it themselves, because they speak HTTP/1.1 and the proxy
-   answers `505`.
-2. Generate a client per API with the generator and options listed below.
-3. Copy the example file, then add the runtime dependency (and the h2c switch) it names.
+1. Generate a client per API from `<proxy>/<api>/openapi.json`. The documents are plain
+   HTTPS resources now, so any tool can fetch them, and openapi-typescript,
+   openapi-python-client (`--url`) and Kiota (`-d`) can read them by URL directly (tested
+   against the live proxy; output identical to the committed clients). progenitor needs
+   the extra step described under [progenitor](#progenitor-0171-rust).
+2. Copy the example file and add the runtime dependency it names.
+3. If the proxy uses a private CA (the platform's `cargo xtask dev-cert`), trust it the
+   standard way: `SSL_CERT_FILE=ca.pem` (.NET on Linux, Python `httpx2`, Rust `reqwest`
+   on Linux) or `NODE_EXTRA_CA_CERTS=ca.pem` (Node). Nothing in the code touches TLS.
 
-`<proxy>` defaults to `$I6_PROXY_URL`, then `http://127.0.0.1:8080`; pass `--proxy URL`
-to override. The examples exit `0` when everything matched, `1` on an unexpected answer
-or an unreachable proxy (one-line message), and `2` on bad arguments. The idiomatic Rust
-example instead panics (`101`) when a check fails.
+Every example takes the base URL as its only argument, else `$I6_BASE_URL`, else
+`https://localhost:8443`, and sets each client's base URL to `<base>/<api>`. They exit `0`
+when everything matched, `1` on an unexpected answer or an unreachable platform (one-line
+`error: …`), and `2` on bad arguments. The idiomatic Rust example panics (`101`) when a
+check fails.
 
-**The base URL is always set explicitly to `<proxy>/<api>`.** Each per-API document has an
-absolute `servers` URL: the proxy address it was served from, `http://127.0.0.1:8080/<api>`
-in the snapshots, because they were fetched on the documented default port. That URL only
-reflects where the proxy ran when the document was fetched. Kiota bakes it in as the
-default (`RequestAdapter.BaseUrl = "http://127.0.0.1:8080/echo-alpha"` when unset), and the
-other generators ignore it.
+**The base URL is always set explicitly.** Each document's `servers` URL is built from the
+`Host` it was fetched with (`https://localhost:38444/<api>` in the snapshots). Kiota bakes
+it in as the fallback base URL; the other generators ignore it.
+
+## What every example does
+
+| # | Call | Checked |
+|---|---|---|
+| 1 | echo-alpha `echo` `{message: "hello i6 ", repeat: 3}` (no `style`) | `hello i6 hello i6 hello i6 `, `repeated` 3, `style` `plain` |
+| 2 | `echo` with `style: shout` (generated enum) | `HELLO I6HELLO I6`, `style` `shout` |
+| 3 | echo-beta `transform` `"hello world"` with the union steps `case(title)`, `replace(World→There)`, `reverse`, `truncate(5)` | result `erehT`; each applied step (index, kind, output) printed; `stats` map `chars_in 11, chars_out 5, steps 4` |
+| 4 | `echo` `"top secret plan"` | 422 `ForbiddenWord`, `word` = `secret` |
+| 5 | `echo` `"trigger:quota"` | 429 `QuotaExceeded`, `retry_after_ms` = 1000 |
+| 6 | `echo` with `repeat: 101` | 400 `ValidationError`, `field` = `repeat`, `reason` printed |
+| 7 | `transform` with 17 `reverse` steps | 400 `TooManySteps`, `max` = 16 |
+| 8 | `transform` with `replace.from = ""` | 422 `EmptyPattern`, `step_index` = 0 |
+
+Then `all checks passed against <base>`. Every example also prints the `x-amzn-errortype`
+header of each error.
+
+| Example | Lines | `https://` | `http://` | platform down |
+|---|---|---|---|---|
+| `dotnet/example/Program.cs` | 215 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at … (Connection refused …)` |
+| `node/main.ts` | 177 | exit 0 | exit 0 | exit 1, `error: cannot reach …: ECONNREFUSED` |
+| `python/main.py` | 209 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at …: ConnectError: [Errno 111] Connection refused` |
+| `rust/idiomatic/src/main.rs` | 235 | exit 0 | exit 0 | exit 1, `Error: Communication Error: error sending request for url (…)` |
+| `rust/functional/src/main.rs` | 295 | exit 0 | exit 0 | exit 1, `error: echo (plain): cannot reach the platform: … Connection refused (os error 111)` |
+
+Without the CA in the environment every example fails the TLS handshake with exit 1
+(`PartialChain`, `CERTIFICATE_VERIFY_FAILED`, `unable to verify the first certificate`,
+`UnknownIssuer`). Node's `fetch` refuses some ports outright (port 9 gives `bad port`),
+so test "down" with a closed unprivileged port.
 
 ## Layout
 
@@ -145,157 +158,162 @@ The language directories hold only what a user would keep in their own repositor
 manifest, the lockfile, the one example file, the generated clients and a README. The
 repository's own tooling lives in [`tools/`](tools/README.md).
 
+
 ## Generators
 
-Every generator is version-pinned, runs against the committed snapshots (never against a
-live server), and is deterministic: running it twice leaves no diff. **Generated code is
-committed** and never edited by hand, so any change to the platform's documents shows up
-as a reviewable diff.
+Every generator is version-pinned (none was bumped for this round; progenitor 0.17.1 is
+still the latest release), runs against the committed snapshots and is deterministic:
+running it twice leaves no diff. **Generated code is committed** and never edited by hand.
 
-| Client | Generator (pinned) | Runtime | Notes |
+| Client | Generator (pinned) | Runtime | HTTP stack (defaults) |
 |---|---|---|---|
-| `dotnet/` | Microsoft Kiota 1.40.0 (local `dotnet tool`) | `Microsoft.Kiota.Bundle` 2.2.0 | `--class-name EchoAlphaClient --namespace-name I6Example.Client.EchoAlpha` |
-| `node/` | openapi-typescript 7.13.0 | openapi-fetch 0.17.0 | `--root-types --root-types-no-schema-prefix --default-non-nullable false` |
-| `python/` | openapi-python-client 0.30.0 | httpx2 2.18.1 + h2 | `package_name_override: echo_alpha` / `echo_beta` |
-| `rust/` | progenitor 0.17.1 as a library (its documented `build.rs` recipe, run as a tool, prettyplease 0.3.0) | reqwest 0.13.5 | Replaces openapi-generator 7.28.0: no Java and no jar download any more |
-
-## HTTP/2 cleartext (h2c)
-
-The proxy accepts only HTTP/2 with prior knowledge over plain TCP. An HTTP/1.x request
-gets `505` with the JSON body
-`{"code":"http_version_not_supported","message":"This server only speaks HTTP/2 with prior knowledge (h2c). …"}`.
-No ecosystem's default HTTP stack does that, so every example opts in explicitly:
-
-| Client | Default behaviour | What the example does |
-|---|---|---|
-| .NET | `HttpClient` sends HTTP/1.1 to `http://` URLs | `DefaultRequestVersion = HttpVersion.Version20`, `DefaultVersionPolicy = RequestVersionExact` on the `HttpClient` from `KiotaClientFactory.Create()` |
-| Node | Built-in `fetch` (undici) has no h2c prior-knowledge mode | A ~30-line `fetch`-compatible function over one `node:http2` session, passed to `createClient({ baseUrl, fetch })` |
-| Python | `httpx2` speaks HTTP/1.1; `http2=True` alone needs TLS/ALPN | `httpx_args={"http1": False, "http2": True}` with the `httpx2[http2]` extra (the generated package doesn't depend on `h2`) |
-| Rust | `reqwest` speaks HTTP/1.1 to `http://` URLs | `reqwest::Client::builder().http2_prior_knowledge()` (reqwest `http2` feature, which the generated crates don't enable), passed to `Client::new_with_client` |
-
-## The platform in one paragraph
-
-A single entrypoint proxy (default `http://127.0.0.1:8080`) fronts several upstream APIs.
-In this proof of concept they are `echo-alpha` (`GET /echo-alpha/info`,
-`POST /echo-alpha/echo`) and `echo-beta` (`GET /echo-beta/info`,
-`POST /echo-beta/reverse`). Each API's own OpenAPI 3.0.3 document at
-`/<api>/openapi.json` uses unprefixed names (`EchoRequest`, operationIds `echo`/`info`/`reverse`),
-declares `200` plus `4XX`/`5XX` with the shared flat error body `ApiError {code, message}`,
-and has an absolute `servers` URL `http://<authority>/<api>`. A unified document for all
-APIs is still served at `/openapi.json`. It is not used here.
-
-To run the platform locally, start each process from a checkout of the platform
-repository, all from the same directory (they share the `.i6/registry` discovery
-directory):
-
-```sh
-cargo run -q -p echo-alpha
-cargo run -q -p echo-beta
-cargo run -q -p i6-api-proxy -- --listen 127.0.0.1:8080
-```
-
-Check it with `curl --http2-prior-knowledge -sS http://127.0.0.1:8080/echo-alpha/openapi.json`.
-
-## What every example does
-
-1. `echo-alpha` `info`, then `echo` with `message: "hello i6 "`, `repeat: 3`. It checks the
-   name, the message repeated three times, and `repeated == 3`.
-2. `echo-beta` `info`, then `reverse` with `text: "hello from i6"`,
-   `tags: ["example","http2"]` and `uppercase: true`. It checks `6I MORF OLLEH` and that
-   the tags come back unchanged.
-3. Typed error: `echo` with `repeat: 0` (or `101` in Rust, see below) gets HTTP 400. The
-   body is decoded as the generated `ApiError`, and its `code` (`bad_request`) and
-   `message` are printed.
-4. `all checks passed against <proxy>`. Anything unexpected exits non-zero.
+| `dotnet/` | Microsoft Kiota 1.40.0 (local `dotnet tool`) | `Microsoft.Kiota.Bundle` 2.2.0 | `KiotaClientFactory` `HttpClient`: HTTP/2 via ALPN, else HTTP/1.1 |
+| `node/` | openapi-typescript 7.13.0 (`--root-types --root-types-no-schema-prefix --default-non-nullable false`) | openapi-fetch 0.17.0 | Node 24 global `fetch` (undici) |
+| `python/` | openapi-python-client 0.30.0 (+ ruff 0.17.8 post-hook) | httpx2 2.18.1 | `httpx2.Client` (HTTP/1.1; no `h2` installed) |
+| `rust/` | progenitor 0.17.1 as a library + prettyplease 0.3.0, after an error-merging step (below) | reqwest 0.13.5, progenitor-client | reqwest default features: rustls + `rustls-platform-verifier`, HTTP/2 via ALPN |
 
 ## Findings
 
-These are problems the documents cause for mainstream generators. They are reported here,
-not worked around: neither the snapshots nor the generated code is patched. Each language
-README has the details and the exact generator output.
+What each generator makes of the new API features, checked against the generated code
+and the live platform. The documents are used exactly as served; the only input change
+anywhere is the progenitor error-merging step, which runs in memory and is documented
+below. The language READMEs have the exact generator output.
 
-### Resolved by the per-API documents and platform round 2
+Common to all four:
 
-- **One client per API with unprefixed names.** `EchoRequest`, `alpha.Echo.PostAsync`,
-  `alpha.echo(&request)`, `echo.sync(...)`, `alpha.POST("/echo")`. The
-  `EchoAlphaEchoRequest` / `echo_alpha_echo` stutter is gone.
-- **Flat error body.** `{"code","message"}` replaces `{"error":{…}}`:
-  - Kiota now promotes the message: `public override string Message { get => MessageEscaped ?? string.Empty; }`, so `Exception.Message` is the server's text. It used to be `Exception of type '…ApiError' was thrown.`
-  - Every client reads `error.code` / `error.message` directly.
-- **`4XX` + `5XX` instead of `default`.**
-  - **progenitor works now.** It used to panic on every operation with
-    `assertion failed: response_types.len() <= 1`. It now generates
-    `Result<ResponseValue<types::EchoResponse>, Error<types::ApiError>>`, with
-    `400u16..=499u16 | 500u16..=599u16 => Error::ErrorResponse`.
-  - Kiota maps both to one `"XXX"` entry.
-  - openapi-python-client decodes `ApiError` for `400 <= status <= 499` and
-    `500 <= status <= 599`, and `raise_on_unexpected_status` works again.
-  - openapi-fetch types `error` as `ApiError`.
-- **Absolute `servers`.** Kiota's warning on every run (`A servers entry (v3) … was not present
-  in the OpenAPI description. The root URL will need to be set manually with the request
-  adapter.`) is gone. Kiota now prints only `Generation completed successfully` /
-  `Client base url set to http://127.0.0.1:8080/echo-alpha`. The other generators ignore
-  `servers`.
-- **`int32` for `repeat` (1..100).** Kiota gives `int?` with default 1, progenitor gives
-  `NonZeroU32`, and Python and TS give `int`/`number` as before.
-- **The JSON `505`.** A client that forgets h2c now gets a typed error instead of a crash:
-  - Python: `status 505, parsed ApiError(code='http_version_not_supported', …)`. It used to
-    be `json.decoder.JSONDecodeError` inside the generated call.
-  - Kiota: `I6Example.Client.EchoAlpha.Models.ApiError: This server only speaks HTTP/2 …`.
-  - progenitor: `ErrorResponse 505 … ApiError { code: "http_version_not_supported", … }`.
-- **Rust needs no Java.** progenitor replaces openapi-generator, which also removes its
-  `ApplicationJson cannot be used as a model name` warnings, its `needless_return` clippy
-  failures, `u64` for `repeat`, and `license = "Unlicense"`.
+- **`x-amzn-errortype` is not in the documents.** No response declares a `headers`
+  entry, so no generator models it. Every example reads it from the raw response
+  (`ResponseHeaders`, `response.headers.get`, `reply.headers`, `response.headers()`); it
+  always equals the body's `code`.
+- **`retryable` (`x-i6-error: {status, retryable}`) is ignored by all four.** It survives
+  only as prose in the operation description ("`QuotaExceeded` (429, retryable)").
+- **The `discriminator` on `code` is ignored by all four.** The error unions still decode
+  to the right type because every error schema has a one-value `code` enum and
+  `additionalProperties: false`, so only one member matches.
+- **Unsigned ranges are not used.** `int64` + `minimum: 0` (+ `maximum: 4294967295`) is
+  `long?` / `number` / `int` / `i64`; `x-i6-format: uint32|uint64` is ignored. No
+  client checks `maximum` (`repeat: 101` reaches the server everywhere).
+- **Shared schemas are generated once per API** (`ApiError`, `ValidationError`,
+  `InfoResponse`, …), so a program using both APIs needs aliases or separate variables.
 
-### Still problematic
+### Kiota 1.40.0 (.NET)
 
-1. **Generators can't download the document themselves.** They fetch over HTTP/1.1 and get `505`:
-   - openapi-typescript: `ResolveError: Failed to load http://127.0.0.1:28471/echo-alpha/openapi.json: 505 HTTP Version Not Supported`
-   - openapi-python-client `--url` parses the JSON error body as the document: `Failed to parse OpenAPI document` / `3 validation errors for OpenAPI` / `info  Field required [type=missing, input_value={'code': 'http_version_no...`
+| Feature | Result | Evidence |
+|---|---|---|
+| `style` enum (`allOf` + `$ref`, default) | ✅ | `public EchoStyle? Style`, `enum EchoStyle { Plain, Shout, Whisper }` |
+| Defaults | ⚠️ always sent | constructor sets `Repeat = 1; Style = EchoStyle.Plain;` → body `{"message":"m","repeat":1,"style":"plain"}`; every property nullable |
+| `Transform` union (oneOf, no discriminator, externally tagged) | ⚠️ write-only | `Transform : IComposedTypeWrapper` with `TransformMember1..4`; warning `The schema Transform is a polymorphic type but does not define a discriminator. This will result in serialization errors.` Requests serialize correctly (`{"case":{"style":"title"}}`), but `AppliedStep.Step` comes back with all four members `null` |
+| `stats` map (`additionalProperties: integer`) | ⚠️ untyped | empty class `TransformResponse_stats : IAdditionalDataHolder`; values are boxed `decimal` in `AdditionalData` |
+| Single-schema error statuses (404, 413, 415, 429, 5xx) | ✅ | status-specific exception classes, e.g. `QuotaExceeded : ApiException` with `long? RetryAfterMs`; `Exception.Message` = server message |
+| `oneOf` + discriminator error statuses (400, 422) | ❌ | `.kiota.log`: `Could not create error type for 422 in echo` (and 400 in echo/transform/reverse, 422 in transform). No `ForbiddenWord`, `ValidationError`, `TooManySteps`, `EmptyPattern` … classes at all; these fall back to the `4XX` `ApiError {Code, Message}`, fields lost |
+| `x-amzn-errortype` | ⚠️ undeclared | readable via `ApiException.ResponseHeaders` |
+| retryable | ⚠️ ignored, and worse | the default `RetryHandler` retries 429/503/504 itself (3 times, ~21 s here, no `Retry-After` header is sent) and then throws `AggregateException` of untyped `ApiException`s, losing `QuotaExceeded` |
+| Unsigned ranges | ❌ | `long?` / `int?`, no checks |
 
-   Users have to `curl --http2-prior-knowledge` the document first.
-2. **The absolute `servers` URL carries the snapshot-time port.** Kiota bakes it in as the
-   fallback base URL, so a client that forgets to set one silently talks to
-   `http://127.0.0.1:8080/echo-alpha`. The snapshots stay stable only because they are
-   fetched on the default port 8080.
-3. **The per-API tag repeats the API name.** openapi-python-client always groups by tag, which
-   gives `echo_alpha.api.echo_alpha.echo`. No option avoids it. Without a tag it would be
-   `echo_alpha.api.default.echo`.
-4. **Shared schemas are duplicated per API.** `InfoResponse` and `ApiError` exist once per
-   client in every language, so a program using both APIs needs import aliases
-   (`using AlphaError = …`, `info as alpha_info`).
-5. **Unsigned values are still `int64` + `minimum: 0`.** progenitor makes `repeated`,
-   `uptime_ms` and `char_count` `i64`. `x-i6-format: uint32/uint64` is ignored everywhere.
-   TypeScript `number` loses precision above 2^53.
-6. **`default` on request properties.**
-   - openapi-typescript makes them required unless you pass `--default-non-nullable false`:
-     `TS2741: Property 'repeat' is missing in type '{ message: string; }' but required in type '{ message: string; repeat: number; }'`.
-   - openapi-python-client always sends them: `EchoRequest(message='x').to_dict()` gives
-     `{'message': 'x', 'repeat': 1}`.
-7. **No `info.license`.** progenitor's generated `Cargo.toml` has no license.
-8. **The Rust error demo can't send `repeat: 0`.** progenitor's `NonZeroU32` rejects it at
-   construction (`number would be zero for non-zero type`), which is arguably a feature. The
-   Rust examples show that rejection, then send `repeat: 101`, because `maximum: 100` is not
-   enforced client-side. The server answers 400 `must be at most 100, got 101`.
+**Worked around:** 400/422 fields are read from the body Kiota keeps when asked
+(`BodyInspectionHandlerOption { InspectResponseBody = true }`) with Kiota's own JSON parse
+node (`GetChildNode("word")?.GetStringValue()`), untyped. The 429 call sets
+`RetryHandlerOption { MaxRetry = 0 }`. Applied steps are printed from the `StepKind`
+enum, because the echoed `step` can't be decoded.
 
-### Generator limitations (not the platform's fault)
+### openapi-typescript 7.13.0 + openapi-fetch 0.17.0 (Node)
 
-- **Client-side validation:** none in Kiota, openapi-fetch or openapi-python-client.
-  progenitor enforces `minimum` (`NonZeroU32`) and `maxLength` (`EchoRequestMessage`
-  newtypes, built with `.parse()?`), but not `maximum` or `maxItems`.
-- **Kiota:** every property is nullable with a public setter. It stamps
-  `[GeneratedCode("Kiota", "1.0.0")]` and renames `message` to `MessageEscaped`.
-- **openapi-fetch:** calls are by path and method (`alpha.POST("/echo")`), not by
-  operationId. It doesn't reject extra literal properties in inline bodies.
-- **openapi-python-client:**
-  - `sync()` returns `EchoResponse | ApiError | None` and drops the status.
-  - `reversed` is renamed to `reversed_`.
-  - Unknown keys are silently dropped.
-  - The generated package depends on `httpx2` without the `http2` extra.
-- **progenitor:**
-  - Every request sends an extra `api-version: 0.1.0` header.
-  - `CommunicationError`'s `Display` drops the cause (`Connection refused`).
-  - The generated manifest doesn't enable reqwest `http2`.
-  - `cargo progenitor` still needs nightly rustfmt on stable:
-    `Unstable("wrap_comments, normalize_doc_attributes")`. That is why the tooling uses
-    the library and prettyplease instead.
+| Feature | Result | Evidence |
+|---|---|---|
+| `style` enum | ✅ | `EchoStyle: "plain" \| "shout" \| "whisper"`; `"loud"` is TS2322; no runtime list of values |
+| Defaults | ✅ with `--default-non-nullable false` | `repeat?`, `style?` optional and not sent; without the flag: `TS2741: Property 'style' is missing` |
+| `Transform` union | ✅ mostly | `{ reverse: Reverse } \| { case: Case } \| { replace: Replace } \| { truncate: Truncate }`, narrowed with `"case" in step`; `{ reverse: {}, case: {…} }` still type-checks ("exactly one key" not enforced); `kind` not linked to the key |
+| `stats` map | ✅ | `{ [key: string]: number }` (`number \| undefined` on access under `noUncheckedIndexedAccess`) |
+| Error responses (`oneOf` + discriminator per status) | ⚠️ flattened | `error` is one union of every error body of the operation, not tied to `response.status`; because the `4XX`/`5XX` `ApiError` has `code: string`, `error.code === "ForbiddenWord"` still leaves `ForbiddenWord \| ApiError` (`.word` is TS2339) |
+| `x-amzn-errortype` | ⚠️ undeclared | `headers: { [name: string]: unknown }`; read from the `Response` |
+| retryable | ❌ ignored | description text only |
+| Unsigned ranges | ❌ | `number` (above 2^53 loses precision), only a `Format:` JSDoc line |
+
+**Worked around:** narrowing needs `code` plus an `in` check on the variant's own field
+(`error.code === "ForbiddenWord" && "word" in error`); no casts. Network errors are
+reported from `err.cause` (an `AggregateError` with an empty message for a refused
+connection). The old `node:http2` fetch adapter is gone.
+
+### openapi-python-client 0.30.0 (Python)
+
+| Feature | Result | Evidence |
+|---|---|---|
+| `style` enum | ✅ | `class EchoStyle(StrEnum)`; field `style: EchoStyle \| Unset = EchoStyle.PLAIN` |
+| Defaults | ⚠️ always sent | `EchoRequest(message="x").to_dict()` → `{'message': 'x', 'repeat': 1, 'style': 'plain'}` |
+| `Transform` union | ⚠️ anonymous | members are `TransformType0..3` (reverse, case, replace, truncate), no `Transform` alias; decoding tries each `from_dict` in order (correct here, each member needs its own key); round-trips, `applied[].step` compares equal to the sent step |
+| `stats` map | ✅ | `TransformResponseStats.additional_properties: dict[str, int]` |
+| Error responses | ✅ per status | `sync_detailed().parsed` is a union decoded by status: 422 → `ForbiddenWord \| OutputTooLarge`, 400 → `BadRequest \| ValidationError` (+ `TooManySteps`), 429 → `QuotaExceeded`, other 4xx/5xx → `ApiError`; errors are returned, not raised |
+| `x-amzn-errortype` | ⚠️ undeclared | readable on `Response.headers` |
+| retryable | ❌ ignored | docstring text only |
+| Unsigned ranges | ❌ | `int`, no checks |
+| Other | | no tags → `echo_alpha.api.default.echo` (the old `api.echo_alpha` stutter is gone); renamed fields `Replace.from_`, `TooManySteps.max_` |
+
+**Worked around:** nothing generated by hand. The two packages each have their own
+`types.Response`, so the example's `expect()` helper takes a small structural `Protocol`.
+
+### progenitor 0.17.1 (Rust)
+
+| Feature | Result | Evidence |
+|---|---|---|
+| Per-status error schemas | ❌ panics as served | `progenitor-impl-0.17.1/src/method.rs:1202:9: assertion failed: response_types.len() <= 1` — one error type per operation only, so **no client can be generated from the documents as served** |
+| … after the merge step | ✅ typed | `Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>>`; `EchoError` is an untagged enum `ForbiddenWord(..) \| OutputTooLarge(..) \| QuotaExceeded(..) \| ValidationError(..) \| … \| ApiError(..)`; the type no longer says which status carries which error (`response.status()` does) |
+| `style` enum | ✅ | `enum EchoStyle { Plain, Shout, Whisper }` with `Display`/`FromStr`; field `pub style: EchoStyle` |
+| Defaults | ⚠️ must be written | `repeat: NonZeroU32`, `style: EchoStyle` are not `Option`; `#[serde(default)]` only helps decoding; no builder or `Default` with default settings |
+| `Transform` union | ✅ best of the four | externally tagged `enum Transform { Reverse(Reverse), Case(Case), Replace(Replace), Truncate(Truncate) }`; decodes `applied[].step`; no `PartialEq` |
+| `stats` map | ✅ | `HashMap<String, i64>` |
+| `x-amzn-errortype` | ⚠️ undeclared | `response.headers().get("x-amzn-errortype")` |
+| retryable | ❌ ignored | doc comment text only |
+| Unsigned ranges | ⚠️ | `int64` + `minimum: 0` + `maximum` → `i64`; only `repeat` (int32, `minimum: 1`) → `NonZeroU32`; `maxLength` → checked newtypes (`.parse()?`); `ReplaceFrom` accepts `""` (no `minLength`) |
+| Other | | with the merged document, `4XX` sorts as `400` and its `400..=499` arm shadows the `404`/`422` arms (`unreachable pattern` warnings in the generated crate); every request sends `api-version: 0.1.0`; `CommunicationError`'s message drops the cause (no "Connection refused"/`UnknownIssuer`) |
+
+**Worked around:**
+- [`tools/rust/src/merge_errors.rs`](tools/rust/src/merge_errors.rs) does what
+  progenitor's own TODO at that assertion describes, on the document instead of in the
+  generator: per operation it adds `<OperationId>Error = oneOf[...]` of all its error
+  schemas (nested `oneOf`s flattened, duplicates dropped, `ApiError` last) and points
+  every error response at it. It also drops status codes already covered by `4XX`/`5XX`
+  with the now-identical schema, which removes the `unreachable pattern` warnings. The
+  snapshots in `openapi/` are not changed; a user has to repeat this step.
+- The generated crates and progenitor-client use reqwest with `default-features = false`
+  (no TLS): over `https://` they fail with `client error (Connect): invalid URL, scheme
+  is not http`. The examples add a plain `reqwest = "0.13.5"` line, which turns on
+  reqwest's defaults (rustls with the platform verifier; on Linux it reads
+  `SSL_CERT_FILE`). No TLS code. On macOS/Windows the verifier asks the OS and ignores
+  `SSL_CERT_FILE` (documented, not tested).
+
+### Resolved since the last round
+
+- **h2c is gone.** The `HttpVersion.Version20`/`RequestVersionExact` settings, the
+  `node:http2` fetch adapter, `httpx_args={"http1": False, "http2": True}` with the
+  `httpx2[http2]` extra and reqwest `http2_prior_knowledge()` are all removed, from the
+  examples and from `tools/`.
+- **Generators can fetch the documents themselves** (by URL over HTTPS with the CA from
+  the environment) instead of failing with `505`.
+- **No per-API tag**, so openapi-python-client's module path is `api.default`.
+- **Typed errors with fields** replace the flat `ApiError {code, message}`: fully typed in
+  Python, typed with narrowing in TypeScript, typed in Rust after the merge step, typed
+  only for single-schema statuses in Kiota.
+
+## The platform in one paragraph
+
+A single entrypoint proxy fronts several upstream APIs, here `echo-alpha`
+(`GET /info`, `POST /echo`) and `echo-beta` (`GET /info`, `POST /reverse`,
+`POST /transform`). On **one port** it serves HTTPS (ALPN `h2` or `http/1.1`), h2c and
+cleartext HTTP/1.1. Each API's own OpenAPI 3.0.3 document at `/<api>/openapi.json` uses
+unprefixed names, declares per-status error responses (`oneOf` + `discriminator` on
+`code` where a status has several error types) plus `4XX`/`5XX` `ApiError` fallbacks,
+and has a `servers` URL built from the request's `Host`. Error bodies are
+`{"code":"<Type>","message":…,<fields>}` with the header `x-amzn-errortype: <Type>`.
+
+To run the platform locally with TLS, from a checkout of the platform repository:
+
+```sh
+cargo xtask dev-cert                                  # .i6/tls/{ca.pem,cert.pem,key.pem}
+cargo run -q -p echo-alpha
+cargo run -q -p echo-beta
+cargo run -q -p i6-api-proxy -- --listen 127.0.0.1:8443 --tls-cert .i6/tls/cert.pem --tls-key .i6/tls/key.pem
+curl --cacert .i6/tls/ca.pem https://localhost:8443/echo-alpha/openapi.json
+```
+
+Then run any example with `SSL_CERT_FILE=.i6/tls/ca.pem` (Node:
+`NODE_EXTRA_CA_CERTS=.i6/tls/ca.pem`).
