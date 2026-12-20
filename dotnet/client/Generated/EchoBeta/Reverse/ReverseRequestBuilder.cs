@@ -40,6 +40,13 @@ namespace I6Example.Client.EchoBeta.Reverse
         /// <param name="body">Text to reverse.</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.NotFound">When receiving a 404 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.PayloadTooLarge">When receiving a 413 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.UnsupportedMediaType">When receiving a 415 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.InternalError">When receiving a 500 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.BadGateway">When receiving a 502 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.ServiceUnavailable">When receiving a 503 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.GatewayTimeout">When receiving a 504 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.ApiError">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -54,6 +61,13 @@ namespace I6Example.Client.EchoBeta.Reverse
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
             var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
             {
+                { "404", global::I6Example.Client.EchoBeta.Models.NotFound.CreateFromDiscriminatorValue },
+                { "413", global::I6Example.Client.EchoBeta.Models.PayloadTooLarge.CreateFromDiscriminatorValue },
+                { "415", global::I6Example.Client.EchoBeta.Models.UnsupportedMediaType.CreateFromDiscriminatorValue },
+                { "500", global::I6Example.Client.EchoBeta.Models.InternalError.CreateFromDiscriminatorValue },
+                { "502", global::I6Example.Client.EchoBeta.Models.BadGateway.CreateFromDiscriminatorValue },
+                { "503", global::I6Example.Client.EchoBeta.Models.ServiceUnavailable.CreateFromDiscriminatorValue },
+                { "504", global::I6Example.Client.EchoBeta.Models.GatewayTimeout.CreateFromDiscriminatorValue },
                 { "XXX", global::I6Example.Client.EchoBeta.Models.ApiError.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::I6Example.Client.EchoBeta.Models.ReverseResponse>(requestInfo, global::I6Example.Client.EchoBeta.Models.ReverseResponse.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);

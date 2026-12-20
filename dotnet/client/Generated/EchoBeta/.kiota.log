@@ -1,0 +1,4 @@
+Warning: KiotaBuilder OpenAPI warning: #/ - The schema Transform is a polymorphic type but does not define a discriminator. This will result in serialization errors.
+Warning: KiotaBuilder Could not create error type for 400 in reverse
+Warning: KiotaBuilder Could not create error type for 400 in transform
+Warning: KiotaBuilder Could not create error type for 422 in transform

@@ -21,7 +21,7 @@ namespace I6Example.Client.EchoAlpha.Models
 #else
         public string Instance { get; set; }
 #endif
-        /// <summary>The message repeated `repeated` times.</summary>
+        /// <summary>The styled message repeated `repeated` times.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Message { get; set; }
@@ -39,6 +39,8 @@ namespace I6Example.Client.EchoAlpha.Models
 #else
         public string ServedBy { get; set; }
 #endif
+        /// <summary>How the message is transformed before it is repeated.</summary>
+        public global::I6Example.Client.EchoAlpha.Models.EchoStyle? Style { get; set; }
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
@@ -61,6 +63,7 @@ namespace I6Example.Client.EchoAlpha.Models
                 { "message", n => { Message = n.GetStringValue(); } },
                 { "repeated", n => { Repeated = n.GetLongValue(); } },
                 { "served_by", n => { ServedBy = n.GetStringValue(); } },
+                { "style", n => { Style = n.GetEnumValue<global::I6Example.Client.EchoAlpha.Models.EchoStyle>(); } },
             };
         }
         /// <summary>
@@ -74,6 +77,7 @@ namespace I6Example.Client.EchoAlpha.Models
             writer.WriteStringValue("message", Message);
             writer.WriteLongValue("repeated", Repeated);
             writer.WriteStringValue("served_by", ServedBy);
+            writer.WriteEnumValue<global::I6Example.Client.EchoAlpha.Models.EchoStyle>("style", Style);
         }
     }
 }

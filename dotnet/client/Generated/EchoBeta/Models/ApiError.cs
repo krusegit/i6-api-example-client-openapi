@@ -14,7 +14,7 @@ namespace I6Example.Client.EchoBeta.Models
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public partial class ApiError : ApiException, IParsable
     {
-        /// <summary>Machine-readable snake_case error code, e.g. `bad_request`.</summary>
+        /// <summary>Error type name, e.g. `NotFound`.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Code { get; set; }

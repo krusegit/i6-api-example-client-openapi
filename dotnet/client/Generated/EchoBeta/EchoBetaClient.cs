@@ -2,6 +2,7 @@
 #pragma warning disable CS0618
 using I6Example.Client.EchoBeta.Info;
 using I6Example.Client.EchoBeta.Reverse;
+using I6Example.Client.EchoBeta.Transform;
 using Microsoft.Kiota.Abstractions.Extensions;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Serialization.Form;
@@ -30,6 +31,11 @@ namespace I6Example.Client.EchoBeta
         {
             get => new global::I6Example.Client.EchoBeta.Reverse.ReverseRequestBuilder(PathParameters, RequestAdapter);
         }
+        /// <summary>The transform property</summary>
+        public global::I6Example.Client.EchoBeta.Transform.TransformRequestBuilder Transform
+        {
+            get => new global::I6Example.Client.EchoBeta.Transform.TransformRequestBuilder(PathParameters, RequestAdapter);
+        }
         /// <summary>
         /// Instantiates a new <see cref="global::I6Example.Client.EchoBeta.EchoBetaClient"/> and sets the default values.
         /// </summary>
@@ -45,7 +51,7 @@ namespace I6Example.Client.EchoBeta
             ApiClientBuilder.RegisterDefaultDeserializer<FormParseNodeFactory>();
             if (string.IsNullOrEmpty(RequestAdapter.BaseUrl))
             {
-                RequestAdapter.BaseUrl = "http://127.0.0.1:8080/echo-beta";
+                RequestAdapter.BaseUrl = "https://localhost:38444/echo-beta";
             }
             PathParameters.TryAdd("baseurl", RequestAdapter.BaseUrl);
         }

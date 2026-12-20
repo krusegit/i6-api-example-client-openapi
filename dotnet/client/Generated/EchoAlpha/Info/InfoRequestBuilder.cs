@@ -39,6 +39,11 @@ namespace I6Example.Client.EchoAlpha.Info
         /// <returns>A <see cref="global::I6Example.Client.EchoAlpha.Models.InfoResponse"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.NotFound">When receiving a 404 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.InternalError">When receiving a 500 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.BadGateway">When receiving a 502 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable">When receiving a 503 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.GatewayTimeout">When receiving a 504 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ApiError">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -52,6 +57,11 @@ namespace I6Example.Client.EchoAlpha.Info
             var requestInfo = ToGetRequestInformation(requestConfiguration);
             var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
             {
+                { "404", global::I6Example.Client.EchoAlpha.Models.NotFound.CreateFromDiscriminatorValue },
+                { "500", global::I6Example.Client.EchoAlpha.Models.InternalError.CreateFromDiscriminatorValue },
+                { "502", global::I6Example.Client.EchoAlpha.Models.BadGateway.CreateFromDiscriminatorValue },
+                { "503", global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable.CreateFromDiscriminatorValue },
+                { "504", global::I6Example.Client.EchoAlpha.Models.GatewayTimeout.CreateFromDiscriminatorValue },
                 { "XXX", global::I6Example.Client.EchoAlpha.Models.ApiError.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::I6Example.Client.EchoAlpha.Models.InfoResponse>(requestInfo, global::I6Example.Client.EchoAlpha.Models.InfoResponse.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
