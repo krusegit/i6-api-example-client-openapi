@@ -38,7 +38,7 @@ fn error_chain(error: &dyn std::error::Error) -> String {
     text
 }
 
-/// GET the document over h2c and return the raw body bytes.
+/// GET the document and return the raw body bytes.
 async fn download(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, reqwest::Error> {
     let response = client.get(url).send().await?.error_for_status()?;
     Ok(response.bytes().await?.to_vec())
@@ -50,10 +50,9 @@ pub fn run(proxy: &str, openapi_dir: &Path, apis: &[&str]) -> Result<(), String>
         .enable_all()
         .build()
         .map_err(|error| format!("cannot start the async runtime: {error}"))?;
-    // The proxy answers HTTP/1.1 with 505; it only speaks HTTP/2 with prior
-    // knowledge, so the client must skip the HTTP/1.1 upgrade dance.
+    // reqwest's defaults: TLS with ALPN (h2, http/1.1) for https://, HTTP/1.1
+    // for http://. A private CA is trusted through `SSL_CERT_FILE`.
     let client = reqwest::Client::builder()
-        .http2_prior_knowledge()
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|error| format!("cannot build the HTTP client: {}", error_chain(&error)))?;

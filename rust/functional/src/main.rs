@@ -1,299 +1,295 @@
-//! Calls echo-alpha and echo-beta through the i6 proxy with the clients that
-//! progenitor generated from their `OpenAPI` documents, and checks the answers
-//! against a reference model. Functional core, imperative shell: `main` and
-//! `run` only do I/O; parsing, request building, verification, error
-//! descriptions, rendering and the exit code are pure functions below them.
+//! Calls echo-alpha and echo-beta through the i6 platform with the clients
+//! that progenitor generated from their `OpenAPI` documents, and checks each
+//! answer against a table of expected lines. Functional core, imperative
+//! shell: `main` and `run` do the I/O; everything else is a pure function.
 //!
-//! Usage: `functional [--proxy URL]` (default: `$I6_PROXY_URL`, then
-//! `http://127.0.0.1:8080`). Exit status: 0 when everything matched, 1 on any
-//! failure (including an unreachable proxy), 2 for bad arguments.
+//! Usage: `functional [BASE_URL]` (default: `$I6_BASE_URL`, then
+//! `https://localhost:8443`). Trust a private CA with `SSL_CERT_FILE=ca.pem`.
+//! Exit status: 0 when everything matched, 1 on any failure, 2 for bad usage.
 
-use std::fmt::{self, Debug};
+use std::collections::BTreeMap;
+use std::fmt::{Debug, Display};
 use std::num::NonZeroU32;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::str::FromStr;
 
-use echo_alpha::types::{ApiError, EchoRequest, EchoResponse};
+use echo_alpha::types::EchoStyle::{Plain, Shout};
+use echo_alpha::types::{EchoError, EchoRequest, EchoResponse, EchoStyle};
 use echo_alpha::{Error, ResponseValue};
-use echo_beta::types::{ReverseRequest, ReverseResponse};
-use reqwest::StatusCode;
+use echo_beta::types::{
+    Case, CaseStyle, Replace, Reverse, StepKind, Transform, TransformError, TransformRequest,
+    TransformResponse, Truncate,
+};
 
 // ---- imperative shell -------------------------------------------------------
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let env_proxy = std::env::var("I6_PROXY_URL").ok();
-    match parse_args(&args, env_proxy.as_deref()) {
-        Ok(Command::Help) => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
-        Ok(Command::Run(proxy)) => {
-            let outcome = run(&proxy)
-                .await
-                .map_or_else(Outcome::Failed, |()| Outcome::Passed);
-            match outcome {
-                Outcome::Passed => println!("{}", render(&outcome, &proxy)),
-                Outcome::Failed(_) => eprintln!("{}", render(&outcome, &proxy)),
-            }
-            exit_code(&outcome)
-        }
-        Err(message) => {
-            eprintln!("{USAGE}\nerror: {message}");
-            ExitCode::from(2)
-        }
+    let env_base = std::env::var("I6_BASE_URL").ok();
+    let (outcome, code) = match parse_args(&args, env_base.as_deref()) {
+        Ok(None) => (Ok(USAGE.to_owned()), ExitCode::SUCCESS),
+        Ok(Some(base)) => match run(&base).await {
+            Ok(()) => (
+                Ok(format!("\nall checks passed against {base}")),
+                ExitCode::SUCCESS,
+            ),
+            Err(message) => (Err(format!("error: {message}")), ExitCode::FAILURE),
+        },
+        Err(message) => (Err(format!("{USAGE}\nerror: {message}")), ExitCode::from(2)),
+    };
+    match outcome {
+        Ok(text) => println!("{text}"),
+        Err(text) => eprintln!("{text}"),
     }
+    code
 }
 
-/// Call each operation once, print the answer, verify it.
-async fn run(proxy: &ProxyUrl) -> Result<(), Failure> {
-    println!("i6 proxy: {}", proxy.0);
-    let http = h2c_client().map_err(|error| Failure::Call(chain(&error)))?;
-    // Always set the base URL: the documents' `servers` entry names the proxy
+/// Run the scenarios in order: call, print the answer, check the expected lines.
+async fn run(base: &str) -> Result<(), String> {
+    // Always set the base URL: the documents' `servers` entry names the host
     // they were fetched from, not this one.
-    let alpha = echo_alpha::Client::new_with_client(&proxy.api("echo-alpha"), http.clone());
-    let beta = echo_beta::Client::new_with_client(&proxy.api("echo-beta"), http);
-
-    let info = answer("echo-alpha info", alpha.info().await)?;
-    println!("{}", section("echo-alpha info", &info));
-    check("echo-alpha info: name", info.name.as_str(), "echo-alpha")?;
-
-    let request = echo_request("hello i6 ", 3)?;
-    let echoed = answer("echo-alpha echo", alpha.echo(&request).await)?;
-    println!("{}", section("echo-alpha echo", &echoed));
-    verify_echo(&request, &echoed)?;
-
-    let info = answer("echo-beta info", beta.info().await)?;
-    println!("{}", section("echo-beta info", &info));
-    check("echo-beta info: name", info.name.as_str(), "echo-beta")?;
-
-    let request = reverse_request("hello from i6", &["example", "http2"], true)?;
-    let reversed = answer("echo-beta reverse", beta.reverse(&request).await)?;
-    println!("{}", section("echo-beta reverse", &reversed));
-    verify_reverse(&request, &reversed)?;
-
-    // Typed error demo. `repeat` is a `NonZeroU32`, so `repeat: 0` is
-    // rejected by the type system before anything is sent ...
-    let reason = rejected_client_side(echo_request("hello i6 ", 0))?;
-    println!("\n== error demo: repeat: 0\nrejected client-side: {reason}");
-
-    // ... but `maximum: 100` is not checked client-side, so `repeat: 101`
-    // reaches the server, which answers 400 with the generated `ApiError`.
-    let answer = alpha.echo(&echo_request("hello i6 ", 101)?).await;
-    let (status, error) = bad_request(answer)?;
-    println!("\n== error demo: repeat: 101\nHTTP {status}\n{error:#?}");
+    let alpha = echo_alpha::Client::new(&format!("{base}/echo-alpha")).map_err(|e| chain(&e))?;
+    let beta = echo_beta::Client::new(&format!("{base}/echo-beta")).map_err(|e| chain(&e))?;
+    for (index, (title, call, expected)) in scenarios()?.into_iter().enumerate() {
+        println!("{}== {title}", if index == 0 { "" } else { "\n" });
+        let lines = match call {
+            Call::Echo(body) => observe(alpha.echo(&body).await, echoed, echo_error),
+            Call::Transform(body) => observe(beta.transform(&body).await, transformed, step_error),
+        };
+        let lines = lines.map_err(|detail| format!("{title}: {detail}"))?;
+        println!("{}", lines.join("\n"));
+        check(title, &lines, expected)?;
+    }
     Ok(())
-}
-
-/// The proxy speaks HTTP/2 over cleartext only (HTTP/1.1 gets 505), so the
-/// reqwest client must use HTTP/2 prior knowledge (reqwest `http2` feature).
-fn h2c_client() -> reqwest::Result<reqwest::Client> {
-    let builder = reqwest::Client::builder().http2_prior_knowledge();
-    builder.timeout(Duration::from_secs(10)).build()
 }
 
 // ---- command line (pure) ----------------------------------------------------
 
-const USAGE: &str = "usage: functional [-h] [--proxy URL]";
+const USAGE: &str = "usage: functional [-h] [BASE_URL]";
+const DEFAULT: &str = "https://localhost:8443";
 
-/// An `http://` proxy base URL without a trailing slash (h2c only).
-struct ProxyUrl(String);
-
-impl ProxyUrl {
-    fn parse(raw: &str) -> Result<Self, String> {
-        let url = raw.trim_end_matches('/');
-        url.strip_prefix("http://")
-            .filter(|host| !host.is_empty())
-            .map(|_| Self(url.to_owned()))
-            .ok_or_else(|| format!("proxy URL {raw:?} must start with http:// (h2c only)"))
-    }
-
-    /// Base URL of one API behind the proxy: `<proxy>/<api>`.
-    fn api(&self, api: &str) -> String {
-        format!("{}/{api}", self.0)
-    }
-}
-
-enum Command {
-    Run(ProxyUrl),
-    Help,
-}
-
-/// The proxy is the last `--proxy`, else a non-empty `I6_PROXY_URL`, else the default.
-fn parse_args<'a>(args: &'a [String], env_proxy: Option<&'a str>) -> Result<Command, String> {
-    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
-        return Ok(Command::Help);
-    }
-    let raw = proxy_flag(args)?
-        .or_else(|| env_proxy.filter(|value| !value.is_empty()))
-        .unwrap_or("http://127.0.0.1:8080");
-    ProxyUrl::parse(raw).map(Command::Run)
-}
-
-fn proxy_flag(args: &[String]) -> Result<Option<&str>, String> {
-    match args {
-        [] => Ok(None),
-        [flag, value, rest @ ..] if flag == "--proxy" => Ok(proxy_flag(rest)?.or(Some(value))),
-        [flag] if flag == "--proxy" => Err("--proxy: expected one argument".to_owned()),
-        [arg, rest @ ..] => match arg.strip_prefix("--proxy=") {
-            Some(value) => Ok(proxy_flag(rest)?.or(Some(value))),
-            None => Err(format!("unrecognized argument: {arg}")),
-        },
-    }
-}
-
-// ---- requests and the reference model (pure) --------------------------------
-
-/// progenitor turned the constraints into types: `message` is a length-checked
-/// newtype and `repeat` a `NonZeroU32`, so building a request can fail.
-fn echo_request(message: &str, repeat: u32) -> Result<EchoRequest, Failure> {
-    Ok(EchoRequest {
-        message: message.parse().map_err(invalid("message"))?,
-        repeat: NonZeroU32::try_from(repeat).map_err(invalid("repeat"))?,
-    })
-}
-
-fn reverse_request(text: &str, tags: &[&str], uppercase: bool) -> Result<ReverseRequest, Failure> {
-    let tags = tags.iter().map(|tag| tag.parse().map_err(invalid("tags")));
-    Ok(ReverseRequest {
-        text: text.parse().map_err(invalid("text"))?,
-        tags: tags.collect::<Result<_, _>>()?,
-        uppercase,
-    })
-}
-
-fn invalid<E: fmt::Display>(field: &'static str) -> impl Fn(E) -> Failure {
-    move |error| Failure::Request(format!("{field}: {error}"))
-}
-
-/// Model of `echo`: `message` repeated `repeat` times, and that count.
-fn expected_echo(request: &EchoRequest) -> (String, i64) {
-    let times = request.repeat.get();
-    let message = (0..times).map(|_| request.message.as_str()).collect();
-    (message, i64::from(times))
-}
-
-/// Model of `reverse`: the text reversed by `char` (uppercased if asked), the tags unchanged.
-fn expected_reverse(request: &ReverseRequest) -> (String, Vec<String>) {
-    let reversed: String = request.text.chars().rev().collect();
-    let tags = request.tags.iter().map(|tag| tag.as_str().to_owned());
-    let text = if request.uppercase {
-        reversed.to_uppercase()
-    } else {
-        reversed
+/// `None` for help; else the argument, a non-empty `I6_BASE_URL` or the default.
+fn parse_args(args: &[String], env_base: Option<&str>) -> Result<Option<String>, String> {
+    let base = match args {
+        [flag] if flag == "-h" || flag == "--help" => return Ok(None),
+        [flag] if flag.starts_with('-') => return Err(format!("unrecognized option: {flag}")),
+        [base] => base.as_str(),
+        [] => env_base
+            .filter(|value| !value.is_empty())
+            .unwrap_or(DEFAULT),
+        _ => return Err("expected at most one argument".to_owned()),
     };
-    (text, tags.collect())
+    Ok(Some(base.trim_end_matches('/').to_owned()))
 }
 
-fn verify_echo(request: &EchoRequest, answer: &EchoResponse) -> Result<(), Failure> {
-    let actual = (answer.message.clone(), answer.repeated);
-    check("echo-alpha echo", actual, expected_echo(request))
+// ---- the scenario table (pure) ----------------------------------------------
+
+enum Call {
+    Echo(EchoRequest),
+    Transform(TransformRequest),
 }
 
-fn verify_reverse(request: &ReverseRequest, answer: &ReverseResponse) -> Result<(), Failure> {
-    let actual = (answer.reversed.clone(), answer.tags.clone());
-    check("echo-beta reverse", actual, expected_reverse(request))
+/// A title, the request, and lines its answer must contain.
+type Scenario = (&'static str, Call, &'static [&'static str]);
+
+/// Building a request can fail: progenitor turned `maxLength` into checked
+/// newtypes and `repeat` (`minimum: 1`) into a `NonZeroU32`.
+#[rustfmt::skip] // a table: one scenario, then the lines its answer must contain
+fn scenarios() -> Result<[Scenario; 8], String> {
+    let reverse = Transform::Reverse(Reverse {});
+    let title = Transform::Case(Case { style: CaseStyle::Title });
+    let pipeline = vec![title, replace("World", "There")?, reverse.clone(), truncate(5)];
+    Ok([
+        ("echo (plain)", echo("hello i6 ", 3, Plain)?,
+            &["message: hello i6 hello i6 hello i6 ", "repeated: 3", "style: plain"]),
+        ("echo (style: shout)", echo("hello i6", 2, Shout)?,
+            &["message: HELLO I6HELLO I6", "style: shout"]),
+        ("transform", transform("hello world", pipeline)?,
+            &["result: erehT", "applied: 4",
+              "step 0: case -> Hello World", "step 1: replace -> Hello There",
+              "step 2: reverse -> erehT olleH", "step 3: truncate -> erehT",
+              "steps echoed back: 4", r#"stats: {"chars_in": 11, "chars_out": 5, "steps": 4}"#]),
+        ("error: ForbiddenWord", echo("top secret plan", 1, Plain)?,
+            &["status: 422", "x-amzn-errortype: ForbiddenWord", "word: secret"]),
+        ("error: QuotaExceeded", echo("trigger:quota", 1, Plain)?,
+            &["status: 429", "retry_after_ms: 1000"]),
+        ("error: ValidationError", echo("hello i6 ", 101, Plain)?,
+            &["status: 400", "field: repeat"]),
+        ("error: TooManySteps", transform("hello world", vec![reverse; 17])?,
+            &["status: 400", "max: 16"]),
+        ("error: EmptyPattern", transform("x", vec![replace("", "y")?])?,
+            &["status: 422", "step_index: 0"]),
+    ])
 }
 
-/// The request must have been refused by a generated type; return why.
-fn rejected_client_side<T: Debug>(built: Result<T, Failure>) -> Result<String, Failure> {
-    match built {
-        Err(Failure::Request(reason)) => Ok(reason),
-        Err(other) => Err(other),
-        Ok(request) => Err(Failure::Check(format!("{request:?} was accepted"))),
-    }
+/// No builder and no `Option`: `repeat` and `style` are always set (and sent).
+fn echo(message: &str, repeat: u32, style: EchoStyle) -> Result<Call, String> {
+    let repeat = NonZeroU32::try_from(repeat).map_err(|error| format!("repeat: {error}"))?;
+    let message = parse(message)?;
+    Ok(Call::Echo(EchoRequest {
+        message,
+        repeat,
+        style,
+    }))
 }
 
-/// The answer must be HTTP 400 with the generated `ApiError`, code `bad_request`.
-fn bad_request(answer: Answer<EchoResponse>) -> Result<(StatusCode, ApiError), Failure> {
-    match answer {
+fn transform(text: &str, steps: Vec<Transform>) -> Result<Call, String> {
+    let text = parse(text)?;
+    Ok(Call::Transform(TransformRequest { text, steps }))
+}
+
+/// `Transform` is an externally tagged enum: `{"replace":{"from":..,"to":..}}`.
+fn replace(from: &str, to: &str) -> Result<Transform, String> {
+    let (from, to) = (parse(from)?, parse(to)?);
+    Ok(Transform::Replace(Replace { from, to }))
+}
+
+fn truncate(max_chars: i64) -> Transform {
+    Transform::Truncate(Truncate { max_chars })
+}
+
+fn parse<T: FromStr<Err: Display>>(value: &str) -> Result<T, String> {
+    value.parse().map_err(|error| format!("{value:?}: {error}"))
+}
+
+// ---- observing the generated types (pure) -----------------------------------
+
+fn line(name: &str, value: impl Display) -> String {
+    format!("{name}: {value}")
+}
+
+/// The lines of the answer, or of the documented error response.
+fn observe<T, E: Debug>(
+    result: Result<ResponseValue<T>, Error<E>>,
+    answer: fn(&T) -> Vec<String>,
+    error: fn(&E) -> Vec<String>,
+) -> Result<Vec<String>, String> {
+    match result {
+        Ok(response) => Ok(answer(&response)),
+        // Every error status of an operation decodes into one generated enum.
         Err(Error::ErrorResponse(response)) => {
-            let (status, error) = (response.status(), response.into_inner());
-            let expected = (StatusCode::BAD_REQUEST, "bad_request");
-            check("error demo", (status, error.code.as_str()), expected)?;
-            Ok((status, error))
+            // Sent with every error, but not declared in the documents.
+            let header = response.headers().get("x-amzn-errortype");
+            let errortype = header.and_then(|value| value.to_str().ok()).unwrap_or("-");
+            let status = line("status", response.status().as_u16());
+            let head = [status, line("x-amzn-errortype", errortype)];
+            Ok(head.into_iter().chain(error(&response)).collect())
         }
-        Err(other) => Err(Failure::Call(describe("echo-alpha echo", &other))),
-        Ok(reply) => Err(Failure::Check(format!("error demo: accepted {:?}", *reply))),
+        Err(other) => Err(describe(&other)),
     }
 }
 
-// ---- outcomes, error descriptions and rendering (pure) ----------------------
-
-/// Why the scenario stopped: a generated type refused a request value, a
-/// call failed, or an answer differs from the model.
-enum Failure {
-    Request(String),
-    Call(String),
-    Check(String),
+fn echoed(echo: &EchoResponse) -> Vec<String> {
+    let (message, style) = (line("message", &echo.message), line("style", echo.style));
+    vec![message, line("repeated", echo.repeated), style]
 }
 
-/// Result of the whole scenario.
-enum Outcome {
-    Passed,
-    Failed(Failure),
+fn transformed(answer: &TransformResponse) -> Vec<String> {
+    let applied = answer.applied.iter();
+    let steps = applied
+        .clone()
+        .map(|s| format!("step {}: {} -> {}", s.step_index, s.kind, s.output));
+    // Each applied step carries its request step back as a `Transform`.
+    let echoed = applied.filter(|step| kind(&step.step) == step.kind).count();
+    let stats: BTreeMap<_, _> = answer.stats.iter().collect();
+    let (count, stats) = (
+        line("applied", answer.applied.len()),
+        line("stats", format!("{stats:?}")),
+    );
+    let head = [line("result", &answer.result), count];
+    let tail = [line("steps echoed back", echoed), stats];
+    head.into_iter().chain(steps).chain(tail).collect()
 }
 
-fn check<T: PartialEq + Debug>(label: &str, actual: T, expected: T) -> Result<(), Failure> {
-    (actual == expected).then_some(()).ok_or_else(move || {
-        Failure::Check(format!("{label}: got {actual:?}, expected {expected:?}"))
+fn kind(step: &Transform) -> StepKind {
+    match step {
+        Transform::Reverse(_) => StepKind::Reverse,
+        Transform::Case(_) => StepKind::Case,
+        Transform::Replace(_) => StepKind::Replace,
+        Transform::Truncate(_) => StepKind::Truncate,
+    }
+}
+
+/// Exhaustive: a new error type in the document is a compile error here.
+fn echo_error(error: &EchoError) -> Vec<String> {
+    match error {
+        EchoError::ForbiddenWord(e) => typed(e.code, &e.message, &[line("word", &e.word)]),
+        // `x-i6-error: {retryable: true}` is not carried into the client.
+        EchoError::QuotaExceeded(e) => typed(
+            e.code,
+            &e.message,
+            &[line("retry_after_ms", e.retry_after_ms)],
+        ),
+        EchoError::ValidationError(e) => typed(
+            e.code,
+            &e.message,
+            &[line("field", &e.field), line("reason", &e.reason)],
+        ),
+        EchoError::BadRequest(_)
+        | EchoError::NotFound(_)
+        | EchoError::PayloadTooLarge(_)
+        | EchoError::UnsupportedMediaType(_)
+        | EchoError::OutputTooLarge(_)
+        | EchoError::InternalError(_)
+        | EchoError::BadGateway(_)
+        | EchoError::ServiceUnavailable(_)
+        | EchoError::GatewayTimeout(_)
+        | EchoError::ApiError(_) => vec![format!("unexpected: {error:?}")],
+    }
+}
+
+fn step_error(error: &TransformError) -> Vec<String> {
+    match error {
+        TransformError::TooManySteps(e) => typed(e.code, &e.message, &[line("max", e.max)]),
+        TransformError::EmptyPattern(e) => {
+            typed(e.code, &e.message, &[line("step_index", e.step_index)])
+        }
+        TransformError::BadRequest(_)
+        | TransformError::ValidationError(_)
+        | TransformError::NotFound(_)
+        | TransformError::PayloadTooLarge(_)
+        | TransformError::UnsupportedMediaType(_)
+        | TransformError::ResultTooLarge(_)
+        | TransformError::InternalError(_)
+        | TransformError::BadGateway(_)
+        | TransformError::ServiceUnavailable(_)
+        | TransformError::GatewayTimeout(_)
+        | TransformError::ApiError(_) => vec![format!("unexpected: {error:?}")],
+    }
+}
+
+fn typed(code: impl Display, message: &str, fields: &[String]) -> Vec<String> {
+    let head = [line("code", code), line("message", message)];
+    head.into_iter().chain(fields.iter().cloned()).collect()
+}
+
+// ---- checks and error text (pure) -------------------------------------------
+
+/// The first expected line that is missing from the answer, as an error.
+fn check(title: &str, lines: &[String], expected: &[&str]) -> Result<(), String> {
+    let missing = expected
+        .iter()
+        .find(|&&want| !lines.iter().any(|got| got == want));
+    missing.map_or(Ok(()), |want| {
+        Err(format!("{title}: expected the line {want:?}"))
     })
-}
-
-/// What a generated client method returns.
-type Answer<T, E = ApiError> = Result<ResponseValue<T>, Error<E>>;
-
-/// The success value of a call, or a [`Failure::Call`] describing the error.
-fn answer<T, E: Debug>(operation: &str, result: Answer<T, E>) -> Result<T, Failure> {
-    let describe = |error| Failure::Call(describe(operation, &error));
-    result.map(ResponseValue::into_inner).map_err(describe)
 }
 
 /// One line for every kind of error the generated clients return.
-fn describe<E: Debug>(operation: &str, error: &Error<E>) -> String {
-    let detail = match error {
+fn describe<E: Debug>(error: &Error<E>) -> String {
+    match error {
         Error::ErrorResponse(response) => format!("HTTP {}: {:?}", response.status(), **response),
         Error::UnexpectedResponse(response) => format!("undocumented HTTP {}", response.status()),
-        Error::CommunicationError(cause) => format!("cannot reach the proxy: {}", chain(cause)),
+        Error::CommunicationError(cause) => format!("cannot reach the platform: {}", chain(cause)),
         Error::InvalidUpgrade(cause) | Error::ResponseBodyError(cause) => chain(cause),
         Error::InvalidResponsePayload(_, cause) => format!("undecodable body: {cause}"),
         Error::InvalidRequest(message) | Error::Custom(message) => message.clone(),
-    };
-    format!("{operation}: {detail}")
+    }
 }
 
-/// An error and its sources on one line, skipping repeated messages.
+/// An error and its sources on one line.
 fn chain(error: &(dyn std::error::Error + 'static)) -> String {
     let causes = std::iter::successors(error.source(), |cause| cause.source());
-    causes
-        .map(ToString::to_string)
-        .fold(error.to_string(), |text, cause| {
-            if text.contains(&cause) {
-                text
-            } else {
-                format!("{text}: {cause}")
-            }
-        })
-}
-
-fn section(label: &str, value: &impl Debug) -> String {
-    format!("\n== {label}\n{value:#?}")
-}
-
-fn render(outcome: &Outcome, proxy: &ProxyUrl) -> String {
-    match outcome {
-        Outcome::Passed => format!("\nall checks passed against {}", proxy.0),
-        Outcome::Failed(Failure::Request(message)) => format!("error: invalid request: {message}"),
-        Outcome::Failed(Failure::Call(message) | Failure::Check(message)) => {
-            format!("error: {message}")
-        }
-    }
-}
-
-fn exit_code(outcome: &Outcome) -> ExitCode {
-    match outcome {
-        Outcome::Passed => ExitCode::SUCCESS,
-        Outcome::Failed(_) => ExitCode::FAILURE,
-    }
+    causes.fold(error.to_string(), |text, cause| format!("{text}: {cause}"))
 }

@@ -12,6 +12,7 @@
 
 mod fetch_spec;
 mod generate;
+mod merge_errors;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -19,18 +20,19 @@ use std::process::ExitCode;
 /// The APIs behind the proxy; each serves its own OpenAPI document.
 const APIS: [&str; 2] = ["echo-alpha", "echo-beta"];
 /// Environment variable that overrides the default proxy URL.
-const PROXY_ENV_VAR: &str = "I6_PROXY_URL";
-/// Proxy URL used when neither `--proxy` nor `I6_PROXY_URL` is set.
-const DEFAULT_PROXY_URL: &str = "http://127.0.0.1:8080";
+const PROXY_ENV_VAR: &str = "I6_BASE_URL";
+/// Proxy URL used when neither `--proxy` nor `I6_BASE_URL` is set.
+const DEFAULT_PROXY_URL: &str = "https://localhost:8443";
 
 const USAGE: &str = "\
 usage: cargo run --manifest-path tools/rust/Cargo.toml -- <task> [options]
 
 tasks:
   fetch-spec [--proxy URL]
-      Download <proxy>/<api>/openapi.json for echo-alpha and echo-beta over
-      h2c and write the pretty-printed snapshots openapi/<api>.openapi.json.
-      The proxy defaults to $I6_PROXY_URL, then http://127.0.0.1:8080.
+      Download <proxy>/<api>/openapi.json for echo-alpha and echo-beta and
+      write the pretty-printed snapshots openapi/<api>.openapi.json.
+      The proxy defaults to $I6_BASE_URL, then https://localhost:8443; a
+      private CA is trusted through SSL_CERT_FILE.
   generate
       Regenerate rust/echo-alpha-client/ and rust/echo-beta-client/ from the
       snapshots with the pinned progenitor.";
