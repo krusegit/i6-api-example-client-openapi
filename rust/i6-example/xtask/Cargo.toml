@@ -1,0 +1,25 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+description = "Developer tasks: fetch-spec (snapshot the OpenAPI document) and generate (run the pinned generator)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# fetch-spec: one GET over HTTP/2 cleartext with prior knowledge.
+reqwest = { version = "0.13.5", default-features = false, features = ["http2"] }
+# `preserve_order` keeps object keys in the order the proxy served them.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["rt"] }
+# generate: downloads the pinned openapi-generator jar from Maven Central (HTTPS).
+ureq = "3.6.0"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

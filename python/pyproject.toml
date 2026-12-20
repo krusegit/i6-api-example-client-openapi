@@ -1,0 +1,72 @@
+[project]
+name = "i6-api-example"
+version = "0.1.0"
+description = "Example client for the i6 API platform, built only from its OpenAPI document."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx2[http2]>=2.18.1",
+    "i6-api-client",
+]
+
+[project.scripts]
+i6-example = "i6_example.cli:main"
+fetch-spec = "i6_example.fetch_spec:main"
+generate = "i6_example.generate:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "i6_example"
+
+[tool.uv.workspace]
+members = [
+    "generated/i6-api-client",
+]
+
+[tool.uv.sources]
+i6-api-client = { workspace = true, editable = true }
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    # The generator and the ruff it runs as a post-hook are pinned exactly:
+    # both decide the bytes of the committed generated client.
+    "openapi-python-client==0.30.0",
+    "pytest>=9.2.0",
+    "ruff==0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["generated"]
+
+[tool.ruff.lint]
+select = [
+    "F", "E", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "PL",
+    "RUF", "ANN", "S", "BLE", "FBT", "PT", "T20", "ERA", "TRY", "EM", "D",
+]
+ignore = [
+    "D203", "D213",  # pick one docstring layout
+    "T201",          # a CLI prints
+    "PLR2004",       # literal expected values in verification are intentional
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "ANN"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+filterwarnings = ["error"]

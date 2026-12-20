@@ -1,0 +1,3 @@
+target/
+# openapi-generator jar downloaded (and checksum-verified) by `cargo xtask generate`
+/.tools/

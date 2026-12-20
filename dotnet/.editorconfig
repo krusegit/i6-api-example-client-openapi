@@ -1,0 +1,37 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{json,props,targets,csproj,slnx,xml,yml,yaml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+csharp_style_var_for_built_in_types = true:silent
+csharp_style_var_when_type_is_apparent = true:silent
+csharp_style_var_elsewhere = true:silent
+# Unused usings must fail the build (needs GenerateDocumentationFile, set in Directory.Build.props).
+dotnet_diagnostic.IDE0005.severity = warning
+# A console sample prints to stdout; localisable resources would be noise here.
+dotnet_diagnostic.CA1303.severity = none
+# Tests and the CLI are not shipped libraries; ConfigureAwait(false) adds nothing for them.
+dotnet_diagnostic.CA2007.severity = none
+
+# The CLI writes its summary to a TextWriter (the console); async writes add nothing there.
+[src/I6Example.Cli/**.cs]
+dotnet_diagnostic.CA1849.severity = none
+
+# Kiota output: treat as generated code so analyzers and code-style rules skip it.
+[src/I6Example.Client/Generated/**]
+generated_code = true

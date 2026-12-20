@@ -1,0 +1,306 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "i6 API",
+    "version": "0.1.0"
+  },
+  "tags": [
+    {
+      "name": "echo-alpha",
+      "description": "echo-alpha 0.1.0"
+    },
+    {
+      "name": "echo-beta",
+      "description": "echo-beta 0.1.0"
+    }
+  ],
+  "paths": {
+    "/echo-alpha/echo": {
+      "post": {
+        "operationId": "echo-alpha.echo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/echo-alpha.EchoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/echo-alpha.EchoResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-alpha"
+        ]
+      }
+    },
+    "/echo-alpha/info": {
+      "get": {
+        "operationId": "echo-alpha.info",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/echo-alpha.InfoResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-alpha"
+        ]
+      }
+    },
+    "/echo-beta/info": {
+      "get": {
+        "operationId": "echo-beta.info",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/echo-beta.InfoResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-beta"
+        ]
+      }
+    },
+    "/echo-beta/reverse": {
+      "post": {
+        "operationId": "echo-beta.reverse",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/echo-beta.ReverseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/echo-beta.ReverseResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "echo-beta"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "echo-alpha.EchoRequest": {
+        "type": "object",
+        "description": "Message to echo back.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Text to echo."
+          },
+          "repeat": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "x-i6-format": "uint32",
+            "description": "How many times to repeat the message (default 1)."
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "echo-alpha.EchoResponse": {
+        "type": "object",
+        "description": "Echoed message.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The message repeated `repeated` times."
+          },
+          "repeated": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "x-i6-format": "uint32",
+            "description": "Number of repetitions applied."
+          },
+          "served_by": {
+            "type": "string",
+            "description": "Name of the API that served the request."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          }
+        },
+        "required": [
+          "message",
+          "repeated",
+          "served_by",
+          "instance"
+        ],
+        "additionalProperties": false
+      },
+      "echo-alpha.InfoResponse": {
+        "type": "object",
+        "description": "Identity and uptime of the serving instance.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "API name."
+          },
+          "version": {
+            "type": "string",
+            "description": "API version."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          },
+          "uptime_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "x-i6-format": "uint64",
+            "description": "Milliseconds since the instance started."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "instance",
+          "uptime_ms"
+        ],
+        "additionalProperties": false
+      },
+      "echo-beta.InfoResponse": {
+        "type": "object",
+        "description": "Identity and uptime of the serving instance.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "API name."
+          },
+          "version": {
+            "type": "string",
+            "description": "API version."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          },
+          "uptime_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "x-i6-format": "uint64",
+            "description": "Milliseconds since the instance started."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "instance",
+          "uptime_ms"
+        ],
+        "additionalProperties": false
+      },
+      "echo-beta.ReverseRequest": {
+        "type": "object",
+        "description": "Text to reverse.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text to reverse (by Unicode scalar value)."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags echoed back unchanged."
+          },
+          "uppercase": {
+            "type": "boolean",
+            "description": "Uppercase the reversed text."
+          }
+        },
+        "required": [
+          "text",
+          "tags"
+        ],
+        "additionalProperties": false
+      },
+      "echo-beta.ReverseResponse": {
+        "type": "object",
+        "description": "Reversed text.",
+        "properties": {
+          "reversed": {
+            "type": "string",
+            "description": "The reversed (optionally uppercased) text."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags from the request."
+          },
+          "char_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "x-i6-format": "uint64",
+            "description": "Number of Unicode scalar values in `text`."
+          },
+          "served_by": {
+            "type": "string",
+            "description": "Name of the API that served the request."
+          },
+          "instance": {
+            "type": "string",
+            "description": "Instance id of the serving process."
+          }
+        },
+        "required": [
+          "reversed",
+          "tags",
+          "char_count",
+          "served_by",
+          "instance"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "i6-api-example-client-node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example i6 API client generated from the platform's OpenAPI document (openapi-typescript + openapi-fetch).",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "i6-example": "src/main.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "fetch-spec": "node scripts/fetch-spec.ts",
+    "generate": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --output src/generated/i6-api.ts",
+    "generate:check": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --output src/generated/i6-api.ts --check",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

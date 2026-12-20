@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Runtime for Kiota-generated C# clients (abstractions, HttpClient adapter, serializers). -->
+    <PackageVersion Include="Microsoft.Kiota.Bundle" Version="2.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tests -->
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

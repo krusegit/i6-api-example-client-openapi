@@ -1,0 +1,2 @@
+# Let doc comments say "OpenAPI" without backticks.
+doc-valid-idents = ["OpenAPI", ".."]
