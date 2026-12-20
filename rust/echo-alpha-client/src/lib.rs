@@ -14,15 +14,6 @@ pub mod prelude {
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
 pub mod types {
-    ///Error body sent with every non-2xx response.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct ApiError {
-        ///Error type name, e.g. `NotFound`.
-        pub code: ::std::string::String,
-        ///Human-readable error message.
-        pub message: ::std::string::String,
-    }
     ///The proxy could not reach the API or got an invalid response from it.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -81,86 +72,21 @@ pub mod types {
             value.parse()
         }
     }
-    ///The request is malformed: the body is not valid JSON, or the target is invalid.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct BadRequest {
-        pub code: BadRequestCode,
-        ///Human-readable message.
-        pub message: ::std::string::String,
-    }
-    ///`BadRequestCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd
-    )]
-    pub enum BadRequestCode {
-        BadRequest,
-    }
-    impl ::std::fmt::Display for BadRequestCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::BadRequest => f.write_str("BadRequest"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for BadRequestCode {
-        type Err = self::error::ConversionError;
-        fn from_str(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "BadRequest" => Ok(Self::BadRequest),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for BadRequestCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for BadRequestCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///Any error body of `echo`; see `ResponseValue::status`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(untagged)]
     pub enum EchoError {
-        BadRequest(BadRequest),
         ValidationError(ValidationError),
         NotFound(NotFound),
         PayloadTooLarge(PayloadTooLarge),
         UnsupportedMediaType(UnsupportedMediaType),
         ForbiddenWord(ForbiddenWord),
-        OutputTooLarge(OutputTooLarge),
         QuotaExceeded(QuotaExceeded),
         InternalError(InternalError),
         BadGateway(BadGateway),
         ServiceUnavailable(ServiceUnavailable),
         GatewayTimeout(GatewayTimeout),
-        ApiError(ApiError),
-    }
-    impl ::std::convert::From<BadRequest> for EchoError {
-        fn from(value: BadRequest) -> Self {
-            Self::BadRequest(value)
-        }
+        UnknownError(UnknownError),
     }
     impl ::std::convert::From<ValidationError> for EchoError {
         fn from(value: ValidationError) -> Self {
@@ -185,11 +111,6 @@ pub mod types {
     impl ::std::convert::From<ForbiddenWord> for EchoError {
         fn from(value: ForbiddenWord) -> Self {
             Self::ForbiddenWord(value)
-        }
-    }
-    impl ::std::convert::From<OutputTooLarge> for EchoError {
-        fn from(value: OutputTooLarge) -> Self {
-            Self::OutputTooLarge(value)
         }
     }
     impl ::std::convert::From<QuotaExceeded> for EchoError {
@@ -217,9 +138,9 @@ pub mod types {
             Self::GatewayTimeout(value)
         }
     }
-    impl ::std::convert::From<ApiError> for EchoError {
-        fn from(value: ApiError) -> Self {
-            Self::ApiError(value)
+    impl ::std::convert::From<UnknownError> for EchoError {
+        fn from(value: UnknownError) -> Self {
+            Self::UnknownError(value)
         }
     }
     ///Message to echo back.
@@ -231,7 +152,7 @@ pub mod types {
 case) fail with `ForbiddenWord`.*/
         pub message: EchoRequestMessage,
         /**How many times to repeat the message. The output must not exceed 100000
-characters (`OutputTooLarge`).*/
+characters (otherwise a `ValidationError` at `repeat`).*/
         #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU32, 1>")]
         pub repeat: ::std::num::NonZeroU32,
         #[serde(default = "defaults::echo_request_style")]
@@ -496,7 +417,7 @@ non-alphanumeric characters).*/
         BadGateway(BadGateway),
         ServiceUnavailable(ServiceUnavailable),
         GatewayTimeout(GatewayTimeout),
-        ApiError(ApiError),
+        UnknownError(UnknownError),
     }
     impl ::std::convert::From<NotFound> for InfoError {
         fn from(value: NotFound) -> Self {
@@ -523,9 +444,9 @@ non-alphanumeric characters).*/
             Self::GatewayTimeout(value)
         }
     }
-    impl ::std::convert::From<ApiError> for InfoError {
-        fn from(value: ApiError) -> Self {
-            Self::ApiError(value)
+    impl ::std::convert::From<UnknownError> for InfoError {
+        fn from(value: UnknownError) -> Self {
+            Self::UnknownError(value)
         }
     }
     ///Identity and uptime of the serving instance.
@@ -715,68 +636,6 @@ non-alphanumeric characters).*/
             value.parse()
         }
     }
-    ///The output would be longer than 100000 characters.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct OutputTooLarge {
-        pub code: OutputTooLargeCode,
-        ///The output limit in characters (100000).
-        pub max_chars: i64,
-        ///Human-readable message.
-        pub message: ::std::string::String,
-        ///Characters the output would have: styled message characters times `repeat`.
-        pub requested_chars: i64,
-    }
-    ///`OutputTooLargeCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd
-    )]
-    pub enum OutputTooLargeCode {
-        OutputTooLarge,
-    }
-    impl ::std::fmt::Display for OutputTooLargeCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::OutputTooLarge => f.write_str("OutputTooLarge"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for OutputTooLargeCode {
-        type Err = self::error::ConversionError;
-        fn from_str(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "OutputTooLarge" => Ok(Self::OutputTooLarge),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for OutputTooLargeCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for OutputTooLargeCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///The request body exceeds the size limit.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -955,6 +814,14 @@ non-alphanumeric characters).*/
             value.parse()
         }
     }
+    ///An error this document does not model: an error type the client does not know (yet) or an untyped transport rejection. Every error body starts with these members.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct UnknownError {
+        ///Error type name, e.g. `NotFound`.
+        pub code: ::std::string::String,
+        ///Human-readable error message.
+        pub message: ::std::string::String,
+    }
     ///The request body is not `application/json`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -1013,14 +880,19 @@ non-alphanumeric characters).*/
             value.parse()
         }
     }
-    /**The request body is valid JSON but violates the operation's types or
-constraints: a wrong type, a missing or unknown field, an unknown enum
-value or union variant, or a violated field rule.*/
+    /**The request is invalid.
+
+The body is not JSON or does not decode as the operation's request
+type (a wrong type, a missing or unknown field, an unknown enum value
+or union variant, a violated field rule), the API rejects a value, or
+the request as a whole is refused (a malformed target or HTTP/1.1
+request, cleartext where TLS is required).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct ValidationError {
         pub code: ValidationErrorCode,
-        ///Path of the offending value (`items[2].name`; empty for the whole body).
+        /**Path of the offending body value (`items[2].name`); empty for the
+body as a whole (malformed JSON) or the request itself.*/
         pub field: ::std::string::String,
         ///Human-readable message.
         pub message: ::std::string::String,
@@ -1191,7 +1063,7 @@ Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase
 Errors, checked in this order:
 - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).
 - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
-- `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` = characters of the styled message times `repeat`).
+- `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times `repeat`) would be longer than 100000 characters; `reason` states both numbers.
 
 Sends a `POST` request to `/echo`
 

@@ -18,13 +18,14 @@ from typing import NoReturn, Protocol
 
 import httpx2
 from echo_alpha import Client as AlphaClient
-from echo_alpha.api.default import echo
+from echo_alpha.api.default import echo, info
 from echo_alpha.models import (
     EchoRequest,
     EchoResponse,
     EchoStyle,
     ForbiddenWord,
     QuotaExceeded,
+    UnknownError,
     ValidationError,
 )
 from echo_beta import Client as BetaClient
@@ -32,10 +33,9 @@ from echo_beta.api.default import transform
 from echo_beta.models import (
     Case,
     CaseStyle,
-    EmptyPattern,
     Replace,
+    ResultTooLarge,
     Reverse,
-    TooManySteps,
     TransformRequest,
     TransformResponse,
     TransformType0,
@@ -44,6 +44,7 @@ from echo_beta.models import (
     TransformType3,
     Truncate,
 )
+from echo_beta.models import ValidationError as BetaValidationError
 
 # `Transform` is a oneOf without a name for its members: the generator calls them
 # TransformType0..3 (reverse, case, replace, truncate), one class per JSON shape.
@@ -61,6 +62,13 @@ class Reply(Protocol):
     def parsed(self) -> object: ...
 
 
+class Coded(Protocol):
+    """Every error model: its `code` is a one-value StrEnum, or `str` in UnknownError."""
+
+    @property
+    def code(self) -> str: ...
+
+
 def fail(message: str) -> NoReturn:
     sys.exit(f"error: {message}")
 
@@ -71,17 +79,24 @@ def check(ok: bool, what: str) -> None:
 
 
 def expect[T](reply: Reply, status: int, kind: type[T]) -> T:
-    """Narrow `reply.parsed` (a union of every documented body) to `kind`."""
+    """Narrow `reply.parsed` to `kind`. Each status decodes to one class, but the
+    static type of `parsed` is the union of every class the operation declares."""
     parsed = reply.parsed
     if reply.status_code != status or not isinstance(parsed, kind):
         got = f"HTTP {reply.status_code.value} {parsed!r}"
         fail(f"expected HTTP {status} {kind.__name__}, got {got}")
     print(f"HTTP {status} -> {kind.__name__}")
-    # Errors also name their type in a header. The documents declare it (an enum
-    # per status), but the generator ignores response headers: raw strings only.
-    if error_type := reply.headers.get("x-amzn-errortype"):
-        print(f"x-amzn-errortype: {error_type}")
     return parsed
+
+
+def expect_error[E: Coded](reply: Reply, status: int, kind: type[E]) -> E:
+    """`expect` for an error, whose type is also named in a header. The documents
+    declare it (an enum per status), but the generator ignores response headers."""
+    error = expect(reply, status, kind)
+    error_type = reply.headers.get("x-amzn-errortype")
+    print(f"code: {error.code}, x-amzn-errortype: {error_type}")
+    check(error_type == error.code, "x-amzn-errortype")
+    return error
 
 
 def describe(step: Step) -> str:
@@ -101,7 +116,10 @@ def run(base: str) -> None:
     # platform ran when they were snapshotted, not necessarily where it runs now.
     alpha = AlphaClient(base_url=f"{base}/echo-alpha")
     beta = BetaClient(base_url=f"{base}/echo-beta")
-    with alpha, beta:
+    # httpx2 joins `<base>/echo-alpha//` and `/info` to `/echo-alpha//info`; the
+    # proxy rejects the empty segment with a 400 that `info` does not declare.
+    odd = AlphaClient(base_url=f"{base}/echo-alpha//")
+    with alpha, beta, odd:
         print("== echo (plain)")
         # `style` is left out; the generated model still sends its default "plain".
         request = EchoRequest(message="hello i6 ", repeat=3)
@@ -147,47 +165,64 @@ def run(base: str) -> None:
         print("\n== error: ForbiddenWord")
         request = EchoRequest(message="top secret plan")
         reply = echo.sync_detailed(client=alpha, body=request)
-        # The 422 body is a ForbiddenWord | OutputTooLarge union, narrowed here.
-        forbidden = expect(reply, 422, ForbiddenWord)
-        print(f"code: {forbidden.code}, message: {forbidden.message}")
+        forbidden = expect_error(reply, 422, ForbiddenWord)
         print(f"word: {forbidden.word}")
         check(forbidden.word == "secret", "word")
 
         print("\n== error: QuotaExceeded")
         request = EchoRequest(message="trigger:quota")
         reply = echo.sync_detailed(client=alpha, body=request)
-        quota = expect(reply, 429, QuotaExceeded)
+        quota = expect_error(reply, 429, QuotaExceeded)
         # `retryable` and the declared `Retry-After` header are ignored: no retry.
         retry_after = reply.headers.get("retry-after")
-        print(f"code: {quota.code}, retry_after_ms: {quota.retry_after_ms}")
-        print(f"Retry-After: {retry_after}")
+        print(f"retry_after_ms: {quota.retry_after_ms}, Retry-After: {retry_after}")
         check(quota.retry_after_ms == 1000, "retry_after_ms")
         check(retry_after == "1", "Retry-After")
 
-        print("\n== error: ValidationError")
+        print("\n== error: ValidationError (repeat)")
         # repeat is 1..100 in the document; the model doesn't check ranges.
-        request = EchoRequest(message="hello i6 ", repeat=101)
+        request = EchoRequest(message="m", repeat=0)
         reply = echo.sync_detailed(client=alpha, body=request)
-        invalid = expect(reply, 400, ValidationError)
-        print(f"code: {invalid.code}, field: {invalid.field}")
-        print(f"reason: {invalid.reason}")
+        invalid = expect_error(reply, 400, ValidationError)
+        print(f"field: {invalid.field!r}, reason: {invalid.reason}")
         check(invalid.field == "repeat", "field")
+        check(invalid.reason == "must be at least 1, got 0", "reason")
 
-        print("\n== error: TooManySteps")
+        print("\n== error: ValidationError (steps)")
         reverse = TransformType0(reverse=Reverse())
         body = TransformRequest(text="x", steps=[reverse] * 17)
         answer = transform.sync_detailed(client=beta, body=body)
-        too_many = expect(answer, 400, TooManySteps)
-        print(f"code: {too_many.code}, max: {too_many.max_}")
-        check(too_many.max_ == 16, "max")
+        too_many = expect_error(answer, 400, BetaValidationError)
+        print(f"field: {too_many.field!r}, reason: {too_many.reason}")
+        check(too_many.field == "steps", "field")
+        check(too_many.reason == "must have at most 16 items", "reason")
 
-        print("\n== error: EmptyPattern")
-        empty_pattern = TransformType2(replace=Replace(from_="", to="y"))
+        print("\n== error: ValidationError (empty pattern)")
+        # minLength 1 is not checked locally either: the server refuses it.
+        empty_pattern = TransformType2(replace=Replace(from_="", to="x"))
         body = TransformRequest(text="x", steps=[empty_pattern])
         answer = transform.sync_detailed(client=beta, body=body)
-        empty = expect(answer, 422, EmptyPattern)
-        print(f"code: {empty.code}, step_index: {empty.step_index}")
-        check(empty.step_index == 0, "step_index")
+        empty = expect_error(answer, 400, BetaValidationError)
+        print(f"field: {empty.field!r}, reason: {empty.reason}")
+        check(empty.field == "steps[0].replace.from", "field")
+
+        print("\n== error: ResultTooLarge")
+        grow = TransformType2(replace=Replace(from_="a", to="b" * 64))
+        body = TransformRequest(text="a" * 200, steps=[reverse, grow])
+        answer = transform.sync_detailed(client=beta, body=body)
+        too_large = expect_error(answer, 422, ResultTooLarge)
+        print(f"step_index: {too_large.step_index}, max_chars: {too_large.max_chars}")
+        check(too_large.step_index == 1, "step_index")
+        check(too_large.max_chars == 10000, "max_chars")
+
+        print("\n== error: unknown (4XX fallback)")
+        # `info` declares no 400, so the 4XX range decodes it as the open UnknownError:
+        # `code` is a plain str, the members it doesn't model stay in a dict.
+        unknown = expect_error(info.sync_detailed(client=odd), 400, UnknownError)
+        extra = unknown.additional_properties
+        print(f"message: {unknown.message}, extra members: {extra}")
+        check(unknown.code == "ValidationError", "code")
+        check(extra == {"field": "", "reason": "empty path segment"}, "extra members")
 
 
 def main() -> None:

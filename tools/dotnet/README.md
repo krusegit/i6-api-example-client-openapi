@@ -22,7 +22,8 @@ dotnet run --project Generate
   - A private CA is trusted the standard way: `SSL_CERT_FILE=/path/ca.pem` (Linux, macOS).
   - The proxy builds each document's `servers` URL from that `Host`, so the snapshots say
     `https://localhost:8443/<name>` from any local port (scheme from the connection: fetch over
-    `https://`). Refetching gives no diff.
+    `https://`). Refetching gives no diff (checked against the platform at `348403c`: same
+    sha256 as the snapshots in `openapi/`).
   - Kiota can also fetch by URL itself: `dotnet tool run kiota generate -d https://localhost:38444/echo-alpha/openapi.json …`
     works over https with `SSL_CERT_FILE` and produces the same code (only `kiota-lock.json`'s
     `descriptionLocation` differs). Without the CA it fails with
@@ -39,9 +40,11 @@ dotnet run --project Generate
   # and the same for echo-beta: Generated/EchoBeta, EchoBetaClient, I6Example.Client.EchoBeta
   ```
 
-  Running it twice gives no diff. Kiota writes its warnings (unsupported oneOf error bodies,
-  the discriminator-less `Transform` union) to `Generated/<Api>/.kiota.log`; that file is
-  ignored by git (`.gitignore`).
+  Running it twice gives no diff. Kiota writes its warnings to `Generated/<Api>/.kiota.log`;
+  that file is ignored by git (`.gitignore`). With the current snapshots the only warning is
+  echo-beta's discriminator-less `Transform` union; since every error status has a single
+  schema, the former `Could not create error type for 400/422 …` warnings are gone and
+  echo-alpha gets no log file at all.
   - Paths are passed relative and with forward slashes, so `kiota-lock.json` records the same
     paths on every OS.
   - Kiota's update check, tutorial hints and telemetry are turned off

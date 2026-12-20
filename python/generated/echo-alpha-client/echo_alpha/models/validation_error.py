@@ -12,14 +12,19 @@ T = TypeVar("T", bound="ValidationError")
 
 @_attrs_define
 class ValidationError:
-    """The request body is valid JSON but violates the operation's types or
-    constraints: a wrong type, a missing or unknown field, an unknown enum
-    value or union variant, or a violated field rule.
+    """The request is invalid.
+
+    The body is not JSON or does not decode as the operation's request
+    type (a wrong type, a missing or unknown field, an unknown enum value
+    or union variant, a violated field rule), the API rejects a value, or
+    the request as a whole is refused (a malformed target or HTTP/1.1
+    request, cleartext where TLS is required).
 
         Attributes:
             code (ValidationErrorCode):
             message (str): Human-readable message.
-            field (str): Path of the offending value (`items[2].name`; empty for the whole body).
+            field (str): Path of the offending body value (`items[2].name`); empty for the
+                body as a whole (malformed JSON) or the request itself.
             reason (str): What is wrong with it.
     """
 

@@ -2,7 +2,7 @@
   "name": "i6-api-example-client-node-tools",
   "version": "0.1.0",
   "private": true,
-  "description": "Repository tooling for node/: fetches the per-API OpenAPI snapshots and generates node/generated/.",
+  "description": "Repository tooling for node/: fetches the per-API OpenAPI snapshots and generates node/generated/ with orval.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -10,14 +10,14 @@
   },
   "scripts": {
     "fetch-spec": "node fetch-spec.ts",
-    "generate": "openapi-typescript ../../openapi/echo-alpha.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-alpha.ts && openapi-typescript ../../openapi/echo-beta.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-beta.ts",
-    "generate:check": "openapi-typescript ../../openapi/echo-alpha.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-alpha.ts --check && openapi-typescript ../../openapi/echo-beta.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output ../../node/generated/echo-beta.ts --check",
+    "generate": "orval --config orval.config.ts --fail-on-warnings",
+    "generate:check": "orval --config orval.config.ts --fail-on-warnings --outdated",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test pretty-json.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
-    "openapi-typescript": "7.13.0",
+    "orval": "8.54.0",
     "typescript": "5.9.3"
   }
 }

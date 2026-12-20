@@ -8,9 +8,9 @@ Nothing here uses the platform's first-tier Rust SDK.
 The same program is written twice, so you can compare the two styles. Both
 make the same calls, take the same command line and check the same things.
 
-| [`idiomatic/src/main.rs`](idiomatic/src/main.rs) (235 lines) | [`functional/src/main.rs`](functional/src/main.rs) (295 lines) |
+| [`idiomatic/src/main.rs`](idiomatic/src/main.rs) (282 lines) | [`functional/src/main.rs`](functional/src/main.rs) (294 lines) |
 | --- | --- |
-| Written the way most Rust code is: `?`, `unwrap`, `assert_eq!`, a `match` on `echo_alpha::Error::ErrorResponse` per error. Default rustc and clippy settings. | Functional core, imperative shell. A table of scenarios with the lines each answer must contain, pure observation functions with exhaustive `match`es on the generated types, a thin async loop. Clippy `pedantic` plus `unwrap_used`/`expect_used`/`panic`/`indexing_slicing`/`allow_attributes`; no panics. |
+| Written the way most Rust code is: `?`, `unwrap`, `assert_eq!`, a `match` on the generated error enum per error (after a small `error_response` helper that takes `echo_alpha::Error::ErrorResponse` apart). Default rustc and clippy settings. | Functional core, imperative shell. A table of scenarios with the lines each answer must contain, pure observation functions with exhaustive `match`es on the generated types (one `errors!` macro writes the error `match`es), a thin async loop. Clippy `pedantic` plus `unwrap_used`/`expect_used`/`panic`/`indexing_slicing`/`allow_attributes`; no panics. |
 
 ```rust
 // idiomatic/src/main.rs
@@ -20,15 +20,15 @@ let request = EchoRequest {
     repeat: NonZeroU32::new(1).unwrap(),          // int32, minimum 1
     style: EchoStyle::Plain,                      // generated enum; no Option, no builder
 };
-match alpha.echo(&request).await {
-    Err(echo_alpha::Error::ErrorResponse(response)) => {
-        println!("status: {}", response.status()); // 422
-        match response.into_inner() {              // types::EchoError, one enum for all statuses
-            EchoError::ForbiddenWord(error) => assert_eq!(error.word, "secret"),
-            other => panic!("expected ForbiddenWord, got {other:?}"),
-        }
+// error_response: match `Err(echo_alpha::Error::ErrorResponse(response))`, check the status
+let response = error_response(alpha.echo(&request).await, 422);
+let errortype = errortype_header(&response);      // `x-amzn-errortype`, read untyped
+match response.into_inner() {                     // types::EchoError, one enum for all statuses
+    EchoError::ForbiddenWord(error) => {
+        assert_eq!(errortype, error.code.to_string());
+        assert_eq!(error.word, "secret");
     }
-    other => panic!("expected an error response, got {other:?}"),
+    other => panic!("expected ForbiddenWord, got {other:?}"),
 }
 
 let request = TransformRequest {
@@ -42,6 +42,9 @@ let request = TransformRequest {
 };
 let transformed = beta.transform(&request).await?.into_inner();
 assert_eq!(transformed.stats["chars_in"], 11);              // HashMap<String, i64>
+
+let refused = "".parse::<ReplaceFrom>().unwrap_err();      // minLength: 1, checked locally
+assert_eq!(refused.to_string(), "shorter than 1 characters");
 ```
 
 ```rust
@@ -52,6 +55,8 @@ assert_eq!(transformed.stats["chars_in"], 11);              // HashMap<String, i
 let lines = match call {
     Call::Echo(body) => observe(alpha.echo(&body).await, echoed, echo_error),
     Call::Transform(body) => observe(beta.transform(&body).await, transformed, step_error),
+    Call::Info => observe(odd.info().await, |_| Vec::new(), info_error),
+    Call::Refused(reason) => Ok(vec![line("refused", reason)]),
 };
 ```
 
@@ -98,16 +103,32 @@ client with 15 s timeouts; there is no HTTP or TLS setup in the code.
 
 The scenarios run in order, each under a `== <title>` header: `echo (plain)`,
 `echo (style: shout)`, `transform`, and the errors `ForbiddenWord`,
-`QuotaExceeded`, `ValidationError` (`repeat: 101`), `TooManySteps` (17 steps)
-and `EmptyPattern`. A successful run ends with:
+`QuotaExceeded`, `ValidationError (repeat)`, `ValidationError (steps)` (17
+steps), `refused locally: steps[0].replace.from`, `ResultTooLarge` and
+`UnknownError (undeclared 400)`. Two differ from the other languages:
+
+- **`repeat: 0` can't be written:** `repeat` (`minimum: 1`) is a
+  `NonZeroU32`. Both examples use the server-side trigger instead: message
+  `"x"` × 1001 with `repeat: 100` → 400 `ValidationError { field: "repeat",
+  reason: "the output would be 100100 characters; at most 100000 are allowed" }`.
+- **The empty `replace.from` never leaves the client:** `ReplaceFrom` checks
+  `minLength: 1`, so `"".parse::<ReplaceFrom>()` fails with
+  `shorter than 1 characters` and no request can be built. The examples
+  check that local refusal instead of the server's 400.
+
+For every error both print the status and `x-amzn-errortype` and check that
+the header equals the body's `code`. The last scenario calls `info` (which
+declares no 400) through a client whose base URL ends in `/`: the request
+goes to `/echo-alpha//info` and the proxy answers 400 `ValidationError`
+(`empty path segment`), which decodes as the `4XX` fallback `UnknownError`.
+A successful run ends with:
 
 ```text
-== error: EmptyPattern
-status: 422
-x-amzn-errortype: EmptyPattern
-code: EmptyPattern
-message: step 0: `replace.from` must not be empty
-step_index: 0
+== error: UnknownError (undeclared 400)
+status: 400
+x-amzn-errortype: ValidationError
+code: ValidationError
+message: empty path segment
 
 all checks passed against https://localhost:38444
 ```
@@ -116,11 +137,11 @@ Exit status is 0 when everything matched and 2 for bad arguments (more than
 one argument). On failure, `idiomatic` exits with 1 for a failed call and 101
 for a failed check (`assert_eq!`/`panic!`); `functional` exits with 1 for any
 failure and prints one `error: …` line. With the platform down
-(`https://localhost:38459`, a closed port), both exit with 1:
+(`https://localhost:38499`, a closed port), both exit with 1:
 
 ```text
-idiomatic:  Error: Communication Error: error sending request for url (https://localhost:38459/echo-alpha/echo)
-functional: error: echo (plain): cannot reach the platform: error sending request for url (https://localhost:38459/echo-alpha/echo): client error (Connect): tcp connect error: Connection refused (os error 111)
+idiomatic:  Error: Communication Error: error sending request for url (https://localhost:38499/echo-alpha/echo)
+functional: error: echo (plain): cannot reach the platform: error sending request for url (https://localhost:38499/echo-alpha/echo): client error (Connect): tcp connect error: Connection refused (os error 111)
 ```
 
 ## TLS trust and HTTP versions
@@ -192,49 +213,65 @@ types.
 ## Findings: progenitor 0.17.1 and the per-API documents
 
 - **Per-status error schemas make progenitor panic.** Every operation has
-  several error schemas (`400` `oneOf[BadRequest, ValidationError]`, `404`
-  `NotFound`, `422` `oneOf[ForbiddenWord, OutputTooLarge]`, `429`
-  `QuotaExceeded`, …, `4XX`/`5XX` `ApiError`). progenitor allows one error
-  type per operation and panics in `Generator::build`:
+  one error schema per status (`400` `ValidationError`, `404` `NotFound`,
+  `422` `ForbiddenWord`/`ResultTooLarge`, `429` `QuotaExceeded`, …,
+  `4XX`/`5XX` `UnknownError`). progenitor allows one error type per
+  operation and panics in `Generator::build`. Re-checked on the current
+  documents by running `generate` without the merge step:
   ```text
   thread 'main' panicked at …/progenitor-impl-0.17.1/src/method.rs:1202:9:
   assertion failed: response_types.len() <= 1
   ```
   progenitor's `main` branch has the same `assert!` with the TODO "to deal
   with multiple response types, we'll need to create an enum type with
-  variants for each of the response types". **Workaround:** `generate` does
-  exactly that on the document. Per operation it adds
-  `components.schemas.<OperationId>Error = oneOf[...]` (all error schemas,
-  nested `oneOf`s flattened, deduplicated, document order, `ApiError` last)
-  and points every error response at it. typify turns that into an untagged
-  enum, so each method returns
+  variants for each of the response types". **Workaround (still needed):**
+  `generate` does exactly that on the document. Per operation it adds
+  `components.schemas.<OperationId>Error = oneOf[...]` (the schemas of the
+  single status codes in document order, then those of `4XX`/`5XX`, i.e.
+  `UnknownError` last; duplicates dropped) and points every error response
+  at it. typify turns that into an untagged enum, so each method returns
   `Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>>` with
-  `pub enum EchoError { BadRequest(BadRequest), ValidationError(ValidationError), …, ForbiddenWord(ForbiddenWord), OutputTooLarge(OutputTooLarge), QuotaExceeded(QuotaExceeded), …, ApiError(ApiError) }`
-  (`TransformError` and `InfoError` likewise). Each variant struct has a
-  one-value `code` enum (`ForbiddenWordCode::ForbiddenWord`) and
-  `deny_unknown_fields`, so the untagged enum picks the right variant;
-  `ApiError` catches any other body. The `discriminator` is not used.
-  You lose the status-to-type mapping in the types (`EchoError` doesn't say
-  that `ForbiddenWord` is a 422); `response.status()` still has it, and the
+  `pub enum EchoError { ValidationError(ValidationError), NotFound(NotFound), …, ForbiddenWord(ForbiddenWord), QuotaExceeded(QuotaExceeded), …, UnknownError(UnknownError) }`
+  (`TransformError` and `InfoError` likewise). The `discriminator`-free
+  per-status `$ref`s need no flattening any more. You lose the
+  status-to-type mapping in the types (`EchoError` doesn't say that
+  `ForbiddenWord` is a 422); `response.status()` still has it, and the
   examples check both.
+- **The open `UnknownError` must stay last.** serde tries the variants of an
+  untagged enum in order and takes the first that decodes. Each typed error
+  struct has a one-value `code` enum (`ForbiddenWordCode::ForbiddenWord`)
+  and `deny_unknown_fields`, so only its own body matches. `UnknownError`
+  (`additionalProperties: true`) is now `pub struct UnknownError { code: String, message: String }`
+  **without** `deny_unknown_fields`: it accepts every error body, so
+  anywhere but last it would swallow `ForbiddenWord` & co. The merge step
+  orders ranges after single codes on purpose (not by relying on the
+  document's key order); the live run shows 422 → `ForbiddenWord`, 429 →
+  `QuotaExceeded`, 400 → `ValidationError`, 422 → `ResultTooLarge`.
+- **`UnknownError` keeps only `code` and `message`.** typify maps
+  `additionalProperties: true` to "ignore unknown fields", not to a
+  `#[serde(flatten)]` map, so the undeclared 400 on `info`
+  (`{"code":"ValidationError","message":"empty path segment","field":"","reason":"empty path segment"}`)
+  decodes as `InfoError::UnknownError { code: "ValidationError", message: "empty path segment" }`;
+  `field` and `reason` are dropped.
 - **Unreachable status arms (generator bug).** With `4XX` plus single 4xx
   codes, progenitor sorts `4XX` as if it were `400` and emits
-  `400u16..=499u16 => …` before `404u16 => …`, `422u16 => …`. rustc warns
-  `unreachable pattern` for each code. Since all error codes now share one
-  type, the workaround also drops the codes covered by `4XX`/`5XX` with the
-  same schema; the status match is now `200u16`, `400u16..=499u16`,
-  `500u16..=599u16 => Err(Error::ErrorResponse(…))`, else
-  `Error::UnexpectedResponse`.
-- **`x-amzn-errortype` and `Retry-After`:** now declared in the documents
-  (per-status `enum`; the 429's `Retry-After` required), but progenitor
-  0.17.1 does not generate response headers: regenerating changed only doc
-  comments. Both examples read them from `ResponseValue::headers()`
-  (`response.headers().get("x-amzn-errortype")`, `get("retry-after")` →
+  `400u16..=499u16 => …` before `404u16 => …`, `422u16 => …` (re-checked:
+  still so without the second half of the step). rustc warns
+  `unreachable pattern` for each code. Since all error codes share one type
+  after the merge, the workaround also drops the codes covered by
+  `4XX`/`5XX` with the same schema; the status match is `200u16`,
+  `400u16..=499u16`, `500u16..=599u16 => Err(Error::ErrorResponse(…))`,
+  else `Error::UnexpectedResponse`. The generated crates compile without
+  warnings.
+- **`x-amzn-errortype` and `Retry-After`:** declared in the documents
+  (per-status one-value `enum`; the 429's `Retry-After` required), but
+  progenitor 0.17.1 does not generate response headers. Both examples read
+  them from `ResponseValue::headers()` (`x-amzn-errortype` equals the body's
+  `code` for every error, including the undeclared 400; `retry-after` →
   `"1"`), and the client never retries.
-- **Merge step still needed:** re-checked without it on the new documents,
-  progenitor still panics with `assertion failed: response_types.len() <= 1`.
-- **`x-i6-error` / retryable (and the new `retry_after`):** dropped. Only the operation's description
-  (copied into the method's doc comment) mentions `QuotaExceeded (429, retryable)`.
+- **`x-i6-error` / retryable / `retry_after`:** dropped. Only the operation's
+  description (copied into the method's doc comment) mentions
+  `QuotaExceeded (429, retryable)` and `Retry-After: 1`.
   `QuotaExceeded { code, message, retry_after_ms: i64 }`.
 - **`style` enum:** `pub enum EchoStyle { Plain, Shout, Whisper }` with
   `Display`/`FromStr` (`"plain"`). The `allOf: [$ref]` wrapper doesn't hurt:
@@ -260,16 +297,23 @@ types.
   (iteration order is random; the examples sort before printing).
 - **Unsigned ranges become `i64`.** `int64` + `minimum: 0` (+
   `maximum: 4294967295`) is `i64` everywhere: `repeated`, `step_index`,
-  `max`, `max_chars`, `retry_after_ms`, the `stats` values. typify ignores
+  `max_chars`, `retry_after_ms`, the `stats` values. typify ignores
   the bounds for `int64` and never reads `x-i6-format`. Only `repeat`
   (`int32`, `minimum: 1`) becomes `NonZeroU32`.
-- **`maximum` isn't enforced.** `repeat: NonZeroU32::new(101)` builds and the
-  server answers 400 `ValidationError { field: "repeat", reason: "must be at most 100, got 101" }`.
-  `maxLength` is enforced (`EchoRequestMessage`, `TransformRequestText`,
-  `ReplaceFrom`/`ReplaceTo` newtypes with `FromStr`), so `"".parse::<ReplaceFrom>()`
-  succeeds (no `minLength`) and the empty pattern reaches the server.
-- **Shared schemas are duplicated** per crate (`echo_alpha::types::ApiError` ≠
-  `echo_beta::types::ApiError`). `Error` and `ResponseValue` are shared:
+- **Length checks are enforced, item and value bounds are not.**
+  `maxLength` and now `minLength` are checked by newtypes with `FromStr`
+  (`EchoRequestMessage`, `TransformRequestText`, `ReplaceFrom`,
+  `ReplaceTo`): `"".parse::<ReplaceFrom>()` is
+  `Err("shorter than 1 characters")`, so the empty pattern can't reach the
+  server any more (scenario 8 checks the local refusal). `maxItems: 16` on
+  `steps` is not: it is a plain `Vec<Transform>`, and 17 steps get the
+  server's 400 `ValidationError { field: "steps", reason: "must have at most 16 items" }`.
+  `maximum` isn't checked either (`NonZeroU32::new(101)` builds; the server
+  answers `must be at most 100, got 101`), while `minimum: 1` makes
+  `repeat: 0` unrepresentable (`NonZeroU32`), so scenario 6 uses the
+  server-side output limit instead.
+- **Shared schemas are duplicated** per crate (`echo_alpha::types::UnknownError` ≠
+  `echo_beta::types::UnknownError`). `Error` and `ResponseValue` are shared:
   both crates re-export `progenitor_client`'s.
 - **Extra request header:** every call sends `api-version: 0.1.0` (from
   `info.version`).

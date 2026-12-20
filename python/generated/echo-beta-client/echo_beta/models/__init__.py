@@ -1,15 +1,10 @@
 """Contains all the data models used in inputs/outputs"""
 
-from .api_error import ApiError
 from .applied_step import AppliedStep
 from .bad_gateway import BadGateway
 from .bad_gateway_code import BadGatewayCode
-from .bad_request import BadRequest
-from .bad_request_code import BadRequestCode
 from .case import Case
 from .case_style import CaseStyle
-from .empty_pattern import EmptyPattern
-from .empty_pattern_code import EmptyPatternCode
 from .gateway_timeout import GatewayTimeout
 from .gateway_timeout_code import GatewayTimeoutCode
 from .info_response import InfoResponse
@@ -30,8 +25,6 @@ from .reverse_response import ReverseResponse
 from .service_unavailable import ServiceUnavailable
 from .service_unavailable_code import ServiceUnavailableCode
 from .step_kind import StepKind
-from .too_many_steps import TooManySteps
-from .too_many_steps_code import TooManyStepsCode
 from .transform_request import TransformRequest
 from .transform_response import TransformResponse
 from .transform_response_stats import TransformResponseStats
@@ -40,22 +33,18 @@ from .transform_type_1 import TransformType1
 from .transform_type_2 import TransformType2
 from .transform_type_3 import TransformType3
 from .truncate import Truncate
+from .unknown_error import UnknownError
 from .unsupported_media_type import UnsupportedMediaType
 from .unsupported_media_type_code import UnsupportedMediaTypeCode
 from .validation_error import ValidationError
 from .validation_error_code import ValidationErrorCode
 
 __all__ = (
-    "ApiError",
     "AppliedStep",
     "BadGateway",
     "BadGatewayCode",
-    "BadRequest",
-    "BadRequestCode",
     "Case",
     "CaseStyle",
-    "EmptyPattern",
-    "EmptyPatternCode",
     "GatewayTimeout",
     "GatewayTimeoutCode",
     "InfoResponse",
@@ -76,8 +65,6 @@ __all__ = (
     "ServiceUnavailable",
     "ServiceUnavailableCode",
     "StepKind",
-    "TooManySteps",
-    "TooManyStepsCode",
     "TransformRequest",
     "TransformResponse",
     "TransformResponseStats",
@@ -86,6 +73,7 @@ __all__ = (
     "TransformType2",
     "TransformType3",
     "Truncate",
+    "UnknownError",
     "UnsupportedMediaType",
     "UnsupportedMediaTypeCode",
     "ValidationError",

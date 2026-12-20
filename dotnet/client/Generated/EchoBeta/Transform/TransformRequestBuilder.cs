@@ -34,20 +34,22 @@ namespace I6Example.Client.EchoBeta.Transform
         {
         }
         /// <summary>
-        /// Applies `steps` to `text` in order and returns the result, every step&apos;s output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters).Errors:- `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).- `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.- `ResultTooLarge` (422): a step&apos;s result is longer than 10000 characters; `step_index` names it.Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+        /// Applies `steps` to `text` in order and returns the result, every step&apos;s output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.Errors:- `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field` `steps`) or an empty `replace.from` (`field` `steps[&lt;i&gt;].replace.from`).- `ResultTooLarge` (422): a step&apos;s result is longer than 10000 characters; `step_index` names it. Steps run in order, so the first such step decides.
         /// </summary>
         /// <returns>A <see cref="global::I6Example.Client.EchoBeta.Models.TransformResponse"/></returns>
         /// <param name="body">A text and the pipeline of steps to apply to it, in order.</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.ValidationError">When receiving a 400 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.NotFound">When receiving a 404 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.PayloadTooLarge">When receiving a 413 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.UnsupportedMediaType">When receiving a 415 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.ResultTooLarge">When receiving a 422 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.InternalError">When receiving a 500 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.BadGateway">When receiving a 502 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.ServiceUnavailable">When receiving a 503 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoBeta.Models.GatewayTimeout">When receiving a 504 status code</exception>
-        /// <exception cref="global::I6Example.Client.EchoBeta.Models.ApiError">When receiving a 4XX or 5XX status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoBeta.Models.UnknownError">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::I6Example.Client.EchoBeta.Models.TransformResponse?> PostAsync(global::I6Example.Client.EchoBeta.Models.TransformRequest body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -61,19 +63,21 @@ namespace I6Example.Client.EchoBeta.Transform
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
             var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
             {
+                { "400", global::I6Example.Client.EchoBeta.Models.ValidationError.CreateFromDiscriminatorValue },
                 { "404", global::I6Example.Client.EchoBeta.Models.NotFound.CreateFromDiscriminatorValue },
                 { "413", global::I6Example.Client.EchoBeta.Models.PayloadTooLarge.CreateFromDiscriminatorValue },
                 { "415", global::I6Example.Client.EchoBeta.Models.UnsupportedMediaType.CreateFromDiscriminatorValue },
+                { "422", global::I6Example.Client.EchoBeta.Models.ResultTooLarge.CreateFromDiscriminatorValue },
                 { "500", global::I6Example.Client.EchoBeta.Models.InternalError.CreateFromDiscriminatorValue },
                 { "502", global::I6Example.Client.EchoBeta.Models.BadGateway.CreateFromDiscriminatorValue },
                 { "503", global::I6Example.Client.EchoBeta.Models.ServiceUnavailable.CreateFromDiscriminatorValue },
                 { "504", global::I6Example.Client.EchoBeta.Models.GatewayTimeout.CreateFromDiscriminatorValue },
-                { "XXX", global::I6Example.Client.EchoBeta.Models.ApiError.CreateFromDiscriminatorValue },
+                { "XXX", global::I6Example.Client.EchoBeta.Models.UnknownError.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::I6Example.Client.EchoBeta.Models.TransformResponse>(requestInfo, global::I6Example.Client.EchoBeta.Models.TransformResponse.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Applies `steps` to `text` in order and returns the result, every step&apos;s output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters).Errors:- `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).- `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.- `ResultTooLarge` (422): a step&apos;s result is longer than 10000 characters; `step_index` names it.Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+        /// Applies `steps` to `text` in order and returns the result, every step&apos;s output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.Errors:- `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field` `steps`) or an empty `replace.from` (`field` `steps[&lt;i&gt;].replace.from`).- `ResultTooLarge` (422): a step&apos;s result is longer than 10000 characters; `step_index` names it. Steps run in order, so the first such step decides.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">A text and the pipeline of steps to apply to it, in order.</param>

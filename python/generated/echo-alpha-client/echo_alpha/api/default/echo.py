@@ -5,19 +5,17 @@ import httpx2
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.api_error import ApiError
 from ...models.bad_gateway import BadGateway
-from ...models.bad_request import BadRequest
 from ...models.echo_request import EchoRequest
 from ...models.echo_response import EchoResponse
 from ...models.forbidden_word import ForbiddenWord
 from ...models.gateway_timeout import GatewayTimeout
 from ...models.internal_error import InternalError
 from ...models.not_found import NotFound
-from ...models.output_too_large import OutputTooLarge
 from ...models.payload_too_large import PayloadTooLarge
 from ...models.quota_exceeded import QuotaExceeded
 from ...models.service_unavailable import ServiceUnavailable
+from ...models.unknown_error import UnknownError
 from ...models.unsupported_media_type import UnsupportedMediaType
 from ...models.validation_error import ValidationError
 from ...types import Response
@@ -45,20 +43,18 @@ def _get_kwargs(
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     if response.status_code == 200:
@@ -67,23 +63,7 @@ def _parse_response(
         return response_200
 
     if response.status_code == 400:
-
-        def _parse_response_400(data: object) -> BadRequest | ValidationError:
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_400_type_0 = BadRequest.from_dict(data)
-
-                return response_400_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            if not isinstance(data, dict):
-                raise TypeError()
-            response_400_type_1 = ValidationError.from_dict(data)
-
-            return response_400_type_1
-
-        response_400 = _parse_response_400(response.json())
+        response_400 = ValidationError.from_dict(response.json())
 
         return response_400
 
@@ -103,23 +83,7 @@ def _parse_response(
         return response_415
 
     if response.status_code == 422:
-
-        def _parse_response_422(data: object) -> ForbiddenWord | OutputTooLarge:
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_422_type_0 = ForbiddenWord.from_dict(data)
-
-                return response_422_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            if not isinstance(data, dict):
-                raise TypeError()
-            response_422_type_1 = OutputTooLarge.from_dict(data)
-
-            return response_422_type_1
-
-        response_422 = _parse_response_422(response.json())
+        response_422 = ForbiddenWord.from_dict(response.json())
 
         return response_422
 
@@ -149,12 +113,12 @@ def _parse_response(
         return response_504
 
     if 400 <= response.status_code <= 499:
-        response_4xx = ApiError.from_dict(response.json())
+        response_4xx = UnknownError.from_dict(response.json())
 
         return response_4xx
 
     if 500 <= response.status_code <= 599:
-        response_5xx = ApiError.from_dict(response.json())
+        response_5xx = UnknownError.from_dict(response.json())
 
         return response_5xx
 
@@ -167,20 +131,18 @@ def _parse_response(
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     return Response(
         status_code=HTTPStatus(response.status_code),
@@ -195,20 +157,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: EchoRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Echo a message
 
@@ -220,8 +180,8 @@ def sync_detailed(
     also sent as the header `Retry-After: 1` (seconds).
     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-
     insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
-    - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` =
-    characters of the styled message times `repeat`).
+    - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times
+    `repeat`) would be longer than 100000 characters; `reason` states both numbers.
 
     Args:
         body (EchoRequest): Message to echo back.
@@ -231,7 +191,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | ValidationError | EchoResponse | ForbiddenWord | OutputTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnsupportedMediaType]
+        Response[BadGateway | EchoResponse | ForbiddenWord | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -250,20 +210,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: EchoRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Echo a message
@@ -276,8 +234,8 @@ def sync(
     also sent as the header `Retry-After: 1` (seconds).
     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-
     insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
-    - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` =
-    characters of the styled message times `repeat`).
+    - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times
+    `repeat`) would be longer than 100000 characters; `reason` states both numbers.
 
     Args:
         body (EchoRequest): Message to echo back.
@@ -287,7 +245,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | ValidationError | EchoResponse | ForbiddenWord | OutputTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnsupportedMediaType
+        BadGateway | EchoResponse | ForbiddenWord | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return sync_detailed(
@@ -301,20 +259,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: EchoRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Echo a message
 
@@ -326,8 +282,8 @@ async def asyncio_detailed(
     also sent as the header `Retry-After: 1` (seconds).
     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-
     insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
-    - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` =
-    characters of the styled message times `repeat`).
+    - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times
+    `repeat`) would be longer than 100000 characters; `reason` states both numbers.
 
     Args:
         body (EchoRequest): Message to echo back.
@@ -337,7 +293,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | ValidationError | EchoResponse | ForbiddenWord | OutputTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnsupportedMediaType]
+        Response[BadGateway | EchoResponse | ForbiddenWord | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -354,20 +310,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: EchoRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | EchoResponse
     | ForbiddenWord
-    | OutputTooLarge
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | QuotaExceeded
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Echo a message
@@ -380,8 +334,8 @@ async def asyncio(
     also sent as the header `Retry-After: 1` (seconds).
     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-
     insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
-    - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` =
-    characters of the styled message times `repeat`).
+    - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times
+    `repeat`) would be longer than 100000 characters; `reason` states both numbers.
 
     Args:
         body (EchoRequest): Message to echo back.
@@ -391,7 +345,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | ValidationError | EchoResponse | ForbiddenWord | OutputTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnsupportedMediaType
+        BadGateway | EchoResponse | ForbiddenWord | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | QuotaExceeded | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return (

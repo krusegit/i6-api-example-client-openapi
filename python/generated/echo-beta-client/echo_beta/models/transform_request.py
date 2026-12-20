@@ -21,9 +21,8 @@ class TransformRequest:
 
     Attributes:
         text (str): Input text, at most 10000 characters.
-        steps (list[TransformType0 | TransformType1 | TransformType2 | TransformType3]): Steps applied in order. More
-            than 16 fail with `TooManySteps`
-            (more than 64 are rejected as invalid).
+        steps (list[TransformType0 | TransformType1 | TransformType2 | TransformType3]): Steps applied in order, at most
+            16.
     """
 
     text: str

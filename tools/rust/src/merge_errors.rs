@@ -5,16 +5,20 @@
 //! `src/method.rs:1202`, `assert!(response_types.len() <= 1)`, still on its
 //! main branch with the TODO "to deal with multiple response types, we'll need
 //! to create an enum type with variants for each of the response types").
-//! The i6 documents give every error status its own schema (`404` `NotFound`,
-//! `422` `oneOf[ForbiddenWord, OutputTooLarge]`, `4XX` `ApiError`, ...), so
-//! progenitor panics on every operation.
+//! The i6 documents give every error status its own schema (`400`
+//! `ValidationError`, `422` `ForbiddenWord`, `429` `QuotaExceeded`, ...,
+//! `4XX`/`5XX` `UnknownError`), so progenitor panics on every operation.
 //!
 //! This step does what that TODO describes, on the document instead of in the
 //! generator: for each operation with more than one error schema it adds
-//! `components.schemas.<OperationId>Error` = `oneOf` of all of them (nested
-//! `oneOf`s flattened, duplicates dropped, document order kept, so the `4XX`/
-//! `5XX` `ApiError` fallback comes last) and points every error response at
-//! it.
+//! `components.schemas.<OperationId>Error` = `oneOf` of all of them and points
+//! every error response at it. The schemas of single status codes come first,
+//! in document order; those of `4XX`/`5XX`/`default` (the open `UnknownError`
+//! fallback) come last; duplicates are dropped. typify makes the `oneOf` an
+//! untagged enum, which serde decodes by trying the variants in order. Every
+//! typed error has a one-value `code` enum and `deny_unknown_fields`, so only
+//! its own body matches; `UnknownError` (`additionalProperties: true`) matches
+//! any error body and must stay last, or it would swallow the typed ones.
 //!
 //! Then, where `4XX`/`5XX` now has the same schema as the single codes of its
 //! class, those codes are dropped: progenitor sorts `4XX` as if it were `400`
@@ -52,15 +56,18 @@ pub fn merge_error_responses(document: &mut Value) -> Result<Vec<String>, String
             else {
                 return Err(format!("{method} {path} has no responses"));
             };
-            let errors: Vec<&mut Value> = responses
+            // Single codes first, then the ranges: `false` sorts before `true`
+            // and the sort is stable, so document order holds within each.
+            let mut errors: Vec<(bool, &mut Value)> = responses
                 .iter_mut()
                 .filter(|(status, _)| is_error_status(status))
-                .filter_map(|(_, response)| json_schema(response))
+                .filter_map(|(status, response)| Some((!is_code(status), json_schema(response)?)))
                 .collect();
-            let variants = distinct_variants(errors.iter().map(|schema| &**schema));
+            errors.sort_by_key(|(range, _)| *range);
+            let variants = distinct(errors.iter().map(|(_, schema)| &**schema));
             if variants.len() > 1 {
                 let reference = json!({ "$ref": format!("#/components/schemas/{name}") });
-                for schema in errors {
+                for (_, schema) in errors {
                     *schema = reference.clone();
                 }
                 merged.push((name.clone(), merged_schema(&id, variants)));
@@ -86,6 +93,11 @@ fn is_error_status(status: &str) -> bool {
     status == "default" || status.starts_with('4') || status.starts_with('5')
 }
 
+/// A single status code (`404`), not a range (`4XX`) or `default`.
+fn is_code(status: &str) -> bool {
+    status.len() == 3 && status.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Drop `4xx`/`5xx` codes whose schema equals that of their `4XX`/`5XX` range.
 fn drop_codes_covered_by_ranges(responses: &mut Map<String, Value>) {
     for class in ['4', '5'] {
@@ -95,9 +107,7 @@ fn drop_codes_covered_by_ranges(responses: &mut Map<String, Value>) {
             .cloned();
         let Some(range) = range else { continue };
         responses.retain(|status, response| {
-            let code = status.len() == 3
-                && status.starts_with(class)
-                && status.bytes().all(|byte| byte.is_ascii_digit());
+            let code = is_code(status) && status.starts_with(class);
             !(code && json_schema(response).is_some_and(|schema| *schema == range))
         });
     }
@@ -108,15 +118,11 @@ fn json_schema(response: &mut Value) -> Option<&mut Value> {
     response.pointer_mut("/content/application~1json/schema")
 }
 
-/// Every alternative of the given schemas: `oneOf` members, else the schema.
-fn distinct_variants<'a>(schemas: impl Iterator<Item = &'a Value>) -> Vec<Value> {
-    let alternatives = schemas.flat_map(|schema| match schema.get("oneOf") {
-        Some(Value::Array(members)) => members.iter().collect(),
-        _ => vec![schema],
-    });
-    alternatives.fold(Vec::new(), |mut distinct, variant| {
-        if !distinct.contains(variant) {
-            distinct.push(variant.clone());
+/// The schemas without duplicates, first occurrence kept.
+fn distinct<'a>(schemas: impl Iterator<Item = &'a Value>) -> Vec<Value> {
+    schemas.fold(Vec::new(), |mut distinct, schema| {
+        if !distinct.contains(schema) {
+            distinct.push(schema.clone());
         }
         distinct
     })
@@ -158,21 +164,22 @@ mod tests {
     }
 
     #[test]
-    fn merges_flattens_and_dedupes_in_document_order() {
-        let one_of = json!({ "oneOf": [reference("A"), reference("B")] });
+    fn merges_codes_first_ranges_last_without_duplicates() {
         let mut document = json!({
             "paths": { "/x": { "post": { "operationId": "do_it", "responses": {
                 "200": response(&reference("Ok")),
-                "422": response(&one_of),
-                "429": response(&reference("C")),
-                "4XX": response(&reference("A")),
+                "4XX": response(&reference("Unknown")),
+                "400": response(&reference("A")),
+                "422": response(&reference("B")),
+                "500": response(&reference("A")),
+                "5XX": response(&reference("Unknown")),
             } } } },
             "components": { "schemas": {} }
         });
         let added = merge_error_responses(&mut document);
         assert_eq!(added, Ok(vec!["DoItError".to_owned()]));
         let merged = document.pointer("/components/schemas/DoItError/oneOf");
-        let expected = json!([reference("A"), reference("B"), reference("C")]);
+        let expected = json!([reference("A"), reference("B"), reference("Unknown")]);
         assert_eq!(merged, Some(&expected));
         let responses = document.pointer("/paths/~1x/post/responses");
         let schema = |status: &str| {
@@ -181,9 +188,11 @@ mod tests {
         };
         assert_eq!(schema("200"), Some(&reference("Ok")));
         assert_eq!(schema("4XX"), Some(&reference("DoItError")));
-        // Covered by `4XX` with the same type now.
-        assert_eq!(schema("422"), None);
-        assert_eq!(schema("429"), None);
+        assert_eq!(schema("5XX"), Some(&reference("DoItError")));
+        // Covered by `4XX`/`5XX` with the same type now.
+        for status in ["400", "422", "500"] {
+            assert_eq!(schema(status), None);
+        }
     }
 
     #[test]

@@ -14,15 +14,6 @@ pub mod prelude {
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
 pub mod types {
-    ///Error body sent with every non-2xx response.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct ApiError {
-        ///Error type name, e.g. `NotFound`.
-        pub code: ::std::string::String,
-        ///Human-readable error message.
-        pub message: ::std::string::String,
-    }
     ///One applied step and its output.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -92,64 +83,6 @@ pub mod types {
             value.parse()
         }
     }
-    ///The request is malformed: the body is not valid JSON, or the target is invalid.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct BadRequest {
-        pub code: BadRequestCode,
-        ///Human-readable message.
-        pub message: ::std::string::String,
-    }
-    ///`BadRequestCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd
-    )]
-    pub enum BadRequestCode {
-        BadRequest,
-    }
-    impl ::std::fmt::Display for BadRequestCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::BadRequest => f.write_str("BadRequest"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for BadRequestCode {
-        type Err = self::error::ConversionError;
-        fn from_str(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "BadRequest" => Ok(Self::BadRequest),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for BadRequestCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for BadRequestCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///Change the letter case of the text.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -208,66 +141,6 @@ pub mod types {
         }
     }
     impl ::std::convert::TryFrom<::std::string::String> for CaseStyle {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///A `replace` step has an empty `from` pattern.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct EmptyPattern {
-        pub code: EmptyPatternCode,
-        ///Human-readable message.
-        pub message: ::std::string::String,
-        ///Index of the offending step.
-        pub step_index: i64,
-    }
-    ///`EmptyPatternCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd
-    )]
-    pub enum EmptyPatternCode {
-        EmptyPattern,
-    }
-    impl ::std::fmt::Display for EmptyPatternCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::EmptyPattern => f.write_str("EmptyPattern"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for EmptyPatternCode {
-        type Err = self::error::ConversionError;
-        fn from_str(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "EmptyPattern" => Ok(Self::EmptyPattern),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for EmptyPatternCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for EmptyPatternCode {
         type Error = self::error::ConversionError;
         fn try_from(
             value: ::std::string::String,
@@ -342,7 +215,7 @@ pub mod types {
         BadGateway(BadGateway),
         ServiceUnavailable(ServiceUnavailable),
         GatewayTimeout(GatewayTimeout),
-        ApiError(ApiError),
+        UnknownError(UnknownError),
     }
     impl ::std::convert::From<NotFound> for InfoError {
         fn from(value: NotFound) -> Self {
@@ -369,9 +242,9 @@ pub mod types {
             Self::GatewayTimeout(value)
         }
     }
-    impl ::std::convert::From<ApiError> for InfoError {
-        fn from(value: ApiError) -> Self {
-            Self::ApiError(value)
+    impl ::std::convert::From<UnknownError> for InfoError {
+        fn from(value: UnknownError) -> Self {
+            Self::UnknownError(value)
         }
     }
     ///Identity and uptime of the serving instance.
@@ -623,12 +496,12 @@ pub mod types {
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct Replace {
-        ///The pattern, 1 to 64 characters (empty fails with `EmptyPattern`).
+        ///The pattern, 1 to 64 characters.
         pub from: ReplaceFrom,
         ///The replacement, at most 64 characters.
         pub to: ReplaceTo,
     }
-    ///The pattern, 1 to 64 characters (empty fails with `EmptyPattern`).
+    ///The pattern, 1 to 64 characters.
     #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
     #[serde(transparent)]
     pub struct ReplaceFrom(::std::string::String);
@@ -658,6 +531,9 @@ pub mod types {
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             if value.chars().count() > 64usize {
                 return Err("longer than 64 characters".into());
+            }
+            if value.chars().count() < 1usize {
+                return Err("shorter than 1 characters".into());
             }
             Ok(Self(value.to_string()))
         }
@@ -809,7 +685,6 @@ otherwise grow the text exponentially).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(untagged)]
     pub enum ReverseError {
-        BadRequest(BadRequest),
         ValidationError(ValidationError),
         NotFound(NotFound),
         PayloadTooLarge(PayloadTooLarge),
@@ -818,12 +693,7 @@ otherwise grow the text exponentially).*/
         BadGateway(BadGateway),
         ServiceUnavailable(ServiceUnavailable),
         GatewayTimeout(GatewayTimeout),
-        ApiError(ApiError),
-    }
-    impl ::std::convert::From<BadRequest> for ReverseError {
-        fn from(value: BadRequest) -> Self {
-            Self::BadRequest(value)
-        }
+        UnknownError(UnknownError),
     }
     impl ::std::convert::From<ValidationError> for ReverseError {
         fn from(value: ValidationError) -> Self {
@@ -865,9 +735,9 @@ otherwise grow the text exponentially).*/
             Self::GatewayTimeout(value)
         }
     }
-    impl ::std::convert::From<ApiError> for ReverseError {
-        fn from(value: ApiError) -> Self {
-            Self::ApiError(value)
+    impl ::std::convert::From<UnknownError> for ReverseError {
+        fn from(value: UnknownError) -> Self {
+            Self::UnknownError(value)
         }
     }
     ///Text to reverse.
@@ -1128,66 +998,6 @@ otherwise grow the text exponentially).*/
             value.parse()
         }
     }
-    ///The pipeline has more than 16 steps.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct TooManySteps {
-        pub code: TooManyStepsCode,
-        ///The most steps allowed (16).
-        pub max: i64,
-        ///Human-readable message.
-        pub message: ::std::string::String,
-    }
-    ///`TooManyStepsCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd
-    )]
-    pub enum TooManyStepsCode {
-        TooManySteps,
-    }
-    impl ::std::fmt::Display for TooManyStepsCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::TooManySteps => f.write_str("TooManySteps"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for TooManyStepsCode {
-        type Err = self::error::ConversionError;
-        fn from_str(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "TooManySteps" => Ok(Self::TooManySteps),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for TooManyStepsCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: &str,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for TooManyStepsCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///One step: an object with exactly one key naming the step.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub enum Transform {
@@ -1224,29 +1034,16 @@ otherwise grow the text exponentially).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(untagged)]
     pub enum TransformError {
-        BadRequest(BadRequest),
-        TooManySteps(TooManySteps),
         ValidationError(ValidationError),
         NotFound(NotFound),
         PayloadTooLarge(PayloadTooLarge),
         UnsupportedMediaType(UnsupportedMediaType),
-        EmptyPattern(EmptyPattern),
         ResultTooLarge(ResultTooLarge),
         InternalError(InternalError),
         BadGateway(BadGateway),
         ServiceUnavailable(ServiceUnavailable),
         GatewayTimeout(GatewayTimeout),
-        ApiError(ApiError),
-    }
-    impl ::std::convert::From<BadRequest> for TransformError {
-        fn from(value: BadRequest) -> Self {
-            Self::BadRequest(value)
-        }
-    }
-    impl ::std::convert::From<TooManySteps> for TransformError {
-        fn from(value: TooManySteps) -> Self {
-            Self::TooManySteps(value)
-        }
+        UnknownError(UnknownError),
     }
     impl ::std::convert::From<ValidationError> for TransformError {
         fn from(value: ValidationError) -> Self {
@@ -1266,11 +1063,6 @@ otherwise grow the text exponentially).*/
     impl ::std::convert::From<UnsupportedMediaType> for TransformError {
         fn from(value: UnsupportedMediaType) -> Self {
             Self::UnsupportedMediaType(value)
-        }
-    }
-    impl ::std::convert::From<EmptyPattern> for TransformError {
-        fn from(value: EmptyPattern) -> Self {
-            Self::EmptyPattern(value)
         }
     }
     impl ::std::convert::From<ResultTooLarge> for TransformError {
@@ -1298,17 +1090,16 @@ otherwise grow the text exponentially).*/
             Self::GatewayTimeout(value)
         }
     }
-    impl ::std::convert::From<ApiError> for TransformError {
-        fn from(value: ApiError) -> Self {
-            Self::ApiError(value)
+    impl ::std::convert::From<UnknownError> for TransformError {
+        fn from(value: UnknownError) -> Self {
+            Self::UnknownError(value)
         }
     }
     ///A text and the pipeline of steps to apply to it, in order.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct TransformRequest {
-        /**Steps applied in order. More than 16 fail with `TooManySteps`
-(more than 64 are rejected as invalid).*/
+        ///Steps applied in order, at most 16.
         pub steps: ::std::vec::Vec<Transform>,
         ///Input text, at most 10000 characters.
         pub text: TransformRequestText,
@@ -1391,6 +1182,14 @@ otherwise grow the text exponentially).*/
         ///Characters to keep.
         pub max_chars: i64,
     }
+    ///An error this document does not model: an error type the client does not know (yet) or an untyped transport rejection. Every error body starts with these members.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct UnknownError {
+        ///Error type name, e.g. `NotFound`.
+        pub code: ::std::string::String,
+        ///Human-readable error message.
+        pub message: ::std::string::String,
+    }
     ///The request body is not `application/json`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -1449,14 +1248,19 @@ otherwise grow the text exponentially).*/
             value.parse()
         }
     }
-    /**The request body is valid JSON but violates the operation's types or
-constraints: a wrong type, a missing or unknown field, an unknown enum
-value or union variant, or a violated field rule.*/
+    /**The request is invalid.
+
+The body is not JSON or does not decode as the operation's request
+type (a wrong type, a missing or unknown field, an unknown enum value
+or union variant, a violated field rule), the API rejects a value, or
+the request as a whole is refused (a malformed target or HTTP/1.1
+request, cleartext where TLS is required).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct ValidationError {
         pub code: ValidationErrorCode,
-        ///Path of the offending value (`items[2].name`; empty for the whole body).
+        /**Path of the offending body value (`items[2].name`); empty for the
+body as a whole (malformed JSON) or the request itself.*/
         pub field: ::std::string::String,
         ///Human-readable message.
         pub message: ::std::string::String,
@@ -1699,13 +1503,11 @@ Sends a `POST` request to `/reverse`
     }
     /**Apply a pipeline of text transformations
 
-Applies `steps` to `text` in order and returns the result, every step's output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters).
+Applies `steps` to `text` in order and returns the result, every step's output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
 
 Errors:
-- `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
-- `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
-- `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
-Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+- `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field` `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
+- `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it. Steps run in order, so the first such step decides.
 
 Sends a `POST` request to `/transform`
 

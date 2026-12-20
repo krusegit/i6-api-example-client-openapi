@@ -2,7 +2,7 @@
   "name": "i6-api-example-client-node",
   "version": "0.1.0",
   "private": true,
-  "description": "Example i6 API client in one file: openapi-fetch typed by openapi-typescript output in generated/.",
+  "description": "Example i6 API client in one file, on the orval-generated fetch clients in generated/; no runtime dependencies (Node's global fetch).",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -14,9 +14,6 @@
   "scripts": {
     "start": "node main.ts",
     "typecheck": "tsc -p tsconfig.json"
-  },
-  "dependencies": {
-    "openapi-fetch": "0.17.0"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

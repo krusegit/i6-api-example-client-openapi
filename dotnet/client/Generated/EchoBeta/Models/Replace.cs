@@ -13,7 +13,7 @@ namespace I6Example.Client.EchoBeta.Models
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public partial class Replace : IParsable
     {
-        /// <summary>The pattern, 1 to 64 characters (empty fails with `EmptyPattern`).</summary>
+        /// <summary>The pattern, 1 to 64 characters.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? From { get; set; }

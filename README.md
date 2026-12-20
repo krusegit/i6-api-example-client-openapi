@@ -14,7 +14,7 @@ whole example is **one file** that you can copy into your own project.
 ## What using the platform looks like
 
 Each snippet is the core of that language's single example file. The full file runs all
-eight [scenarios](#what-every-example-does), prints every answer, checks it and exits
+ten [scenarios](#what-every-example-does), prints every answer, checks it and exits
 non-zero on anything unexpected. **No example configures HTTP or TLS**: each uses its
 language's standard HTTP stack with default settings, over `https://` (HTTP/2 or HTTP/1.1
 via ALPN) or `http://` (HTTP/1.1).
@@ -28,26 +28,26 @@ var shout = await alpha.Echo.PostAsync(new EchoRequest { Message = "hello i6", R
 
 try
 {
-    await alpha.Echo.PostAsync(new EchoRequest { Message = "trigger:quota" },
-        c => c.Options.Add(new RetryHandlerOption { MaxRetry = 0 }));   // else Kiota retries, then loses the type
+    await alpha.Echo.PostAsync(new EchoRequest { Message = "top secret plan" });
 }
-catch (QuotaExceeded e)   // generated exception class for the 429 response
+catch (ForbiddenWord e)   // generated exception class for the 422 response
 {
-    Console.WriteLine($"HTTP {e.ResponseStatusCode} {e.Code}: retry_after_ms {e.RetryAfterMs}");
+    Console.WriteLine($"HTTP {e.ResponseStatusCode} {e.Code}: word {e.Word}");
 }
 ```
 
-### TypeScript (openapi-typescript + openapi-fetch): [`node/main.ts`](node/main.ts)
+### TypeScript (orval, fetch client): [`node/main.ts`](node/main.ts)
 
 ```ts
-const beta = createClient<echoBeta.paths>({ baseUrl: `${base}/echo-beta` });   // Node's global fetch
-const steps: echoBeta.Transform[] = [
-  { case: { style: "title" } }, { replace: { from: "World", to: "There" } }, { reverse: {} }, { truncate: { max_chars: 5 } },
-];
-const { data, error, response } = await beta.POST("/transform", { body: { text: "hello world", steps } });
+// orval's fetch clients call `fetch("/echo", …)`; each client factory takes the `fetch` to use.
+const fetchAt = (root: string): typeof fetch => (path, init) => fetch(`${root}${String(path)}`, init);
+const alpha = echoAlpha.getEchoAlpha(fetchAt(`${base}/echo-alpha`));   // Node's global fetch
 
-// `error` is the union of every error body of the operation; `code` plus the variant's own field narrows it.
-if (error && error.code === "EmptyPattern" && "step_index" in error) console.log(error.step_index);
+const shout = await alpha.echo({ message: "hello i6", repeat: 2, style: echoAlpha.EchoStyle.shout });
+
+// The response is a union with one member per declared status: `status` narrows `data`.
+const forbidden = await alpha.echo({ message: "top secret plan" });
+if (forbidden.status === 422) console.log(forbidden.data.word);   // data: ForbiddenWord
 ```
 
 ### Python (openapi-python-client): [`python/main.py`](python/main.py)
@@ -60,7 +60,7 @@ from echo_alpha.models import EchoRequest, ForbiddenWord
 alpha = AlphaClient(base_url=f"{base}/echo-alpha")   # plain httpx2 defaults
 with alpha:
     reply = echo.sync_detailed(client=alpha, body=EchoRequest(message="top secret plan"))
-    # reply.parsed is decoded per status: 422 -> ForbiddenWord | OutputTooLarge
+    # reply.parsed is decoded per status: 422 -> ForbiddenWord (typed as the union of all bodies)
     if reply.status_code == 422 and isinstance(reply.parsed, ForbiddenWord):
         print(reply.parsed.word)
 ```
@@ -76,7 +76,7 @@ let request = EchoRequest {
 };
 match alpha.echo(&request).await {
     Err(echo_alpha::Error::ErrorResponse(response)) => match response.into_inner() {
-        EchoError::ForbiddenWord(error) => println!("word: {}", error.word),   // see "progenitor" below
+        EchoError::ForbiddenWord(error) => println!("word: {}", error.word),   // one enum for all statuses, see "progenitor"
         other => panic!("expected ForbiddenWord, got {other:?}"),
     },
     other => panic!("expected HTTP 422, got {other:?}"),
@@ -94,11 +94,11 @@ Each language README starts with a "use it in your own project" section. The ste
 the same in every language:
 
 1. Generate a client per API from `<proxy>/<api>/openapi.json`. The documents are plain
-   HTTPS resources now, so any tool can fetch them, and openapi-typescript,
+   HTTPS resources now, so any tool can fetch them, and orval (`input.target`),
    openapi-python-client (`--url`) and Kiota (`-d`) can read them by URL directly (tested
    against the live proxy; output identical to the committed clients). progenitor needs
    the extra step described under [progenitor](#progenitor-0171-rust).
-2. Copy the example file and add the runtime dependency it names.
+2. Copy the example file and add the runtime dependency it names (TypeScript has none).
 3. If the proxy uses a private CA (the platform's `cargo xtask dev-cert`), trust it the
    standard way: `SSL_CERT_FILE=ca.pem` (.NET on Linux, Python `httpx2`, Rust `reqwest`
    on Linux) or `NODE_EXTRA_CA_CERTS=ca.pem` (Node). Nothing in the code touches TLS.
@@ -124,21 +124,36 @@ the other generators ignore it.
 | 3 | echo-beta `transform` `"hello world"` with the union steps `case(title)`, `replace(World→There)`, `reverse`, `truncate(5)` | result `erehT`; each applied step (index, kind, output) printed; `stats` map `chars_in 11, chars_out 5, steps 4` |
 | 4 | `echo` `"top secret plan"` | 422 `ForbiddenWord`, `word` = `secret` |
 | 5 | `echo` `"trigger:quota"` | 429 `QuotaExceeded`, `retry_after_ms` = 1000, header `Retry-After` = `1` |
-| 6 | `echo` with `repeat: 101` | 400 `ValidationError`, `field` = `repeat`, `reason` printed |
-| 7 | `transform` with 17 `reverse` steps | 400 `TooManySteps`, `max` = 16 |
-| 8 | `transform` with `replace.from = ""` | 422 `EmptyPattern`, `step_index` = 0 |
+| 6 🆕 | `echo` with `repeat: 0` | 400 `ValidationError`, `field` = `repeat`, `reason` `must be at least 1, got 0` |
+| 7 🆕 | `transform` with 17 `reverse` steps | 400 `ValidationError`, `field` = `steps` (was `TooManySteps`) |
+| 8 🆕 | `transform` with `replace.from = ""` | 400 `ValidationError`, `field` = `steps[0].replace.from` (was 422 `EmptyPattern`) |
+| 9 🆕 | `transform` `"a"`×200 with `reverse`, `replace(a→b×64)` | 422 `ResultTooLarge`, `step_index` 1, `max_chars` 10000 |
+| 10 🆕 | `info` through a client whose base URL yields the path `/echo-alpha//info` | 400 `ValidationError` (`empty path segment`) on an operation that declares no 400, so it arrives as the `4XX` fallback `UnknownError` (`code` `ValidationError`) |
 
-Then `all checks passed against <base>`. The examples also print the `x-amzn-errortype`
-header (Python, TypeScript and functional Rust for every error; .NET and idiomatic Rust
-for `ForbiddenWord`) and check the 429's `Retry-After`.
+Then `all checks passed against <base>`. 🆕 Every example now checks the `x-amzn-errortype`
+header against the body's `code` for every error (also for the `UnknownError`), and the
+429's `Retry-After: 1`.
+
+Where a client differs:
+
+- **Rust** can't send #6 or #8: `repeat` is a `NonZeroU32` (`minimum: 1`), and
+  `replace.from` a `minLength`-checked newtype. #6 uses the server-side rule instead
+  (`"x"`×1001, `repeat: 100` → 400 at `repeat`, `the output would be 100100 characters; at
+  most 100000 are allowed`), #8 checks the local refusal (`"".parse::<ReplaceFrom>()` →
+  `shorter than 1 characters`). The other three send both and get the server's 400.
+- **#10** needs a different base URL per HTTP stack, because each joins and normalises
+  paths its own way: `<base>/echo-alpha/` (Node `fetch` wrapper, Rust `reqwest`),
+  `<base>/echo-alpha//` (httpx2 drops the leading `/` of `/info`), `<base>//echo-alpha`
+  (Kiota trims a trailing `/` from `BaseUrl`). Each proxy request is the same
+  `/echo-alpha//info`.
 
 | Example | Lines | `https://` | `http://` | platform down |
 |---|---|---|---|---|
-| `dotnet/example/Program.cs` | 222 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at … (Connection refused …)` |
-| `node/main.ts` | 184 | exit 0 | exit 0 | exit 1, `error: cannot reach …: ECONNREFUSED` |
-| `python/main.py` | 213 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at …: ConnectError: [Errno 111] Connection refused` |
-| `rust/idiomatic/src/main.rs` | 242 | exit 0 | exit 0 | exit 1, `Error: Communication Error: error sending request for url (…)` |
-| `rust/functional/src/main.rs` | 298 | exit 0 | exit 0 | exit 1, `error: echo (plain): cannot reach the platform: … Connection refused (os error 111)` |
+| `dotnet/example/Program.cs` | 240 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at … (Connection refused …)` |
+| `node/main.ts` | 198 | exit 0 | exit 0 | exit 1, `error: cannot reach …: ECONNREFUSED` |
+| `python/main.py` | 248 | exit 0 | exit 0 | exit 1, `error: cannot reach the i6 proxy at …: ConnectError: [Errno 111] Connection refused` |
+| `rust/idiomatic/src/main.rs` | 282 | exit 0 | exit 0 | exit 1, `Error: Communication Error: error sending request for url (…)` |
+| `rust/functional/src/main.rs` | 294 | exit 0 | exit 0 | exit 1, `error: echo (plain): cannot reach the platform: … Connection refused (os error 111)` |
 
 Without the CA in the environment every example fails the TLS handshake with exit 1
 (`PartialChain`, `CERTIFICATE_VERIFY_FAILED`, `unable to verify the first certificate`,
@@ -151,7 +166,7 @@ so test "down" with a closed unprivileged port.
 openapi/echo-alpha.openapi.json   snapshot of <proxy>/echo-alpha/openapi.json (pretty-printed, content as served to Host localhost:8443)
 openapi/echo-beta.openapi.json    snapshot of <proxy>/echo-beta/openapi.json
 dotnet/    example/ (Program.cs + .csproj), client/ (Kiota output: EchoAlpha, EchoBeta)
-node/      main.ts, generated/echo-alpha.ts, generated/echo-beta.ts, package.json, tsconfig.json
+node/      main.ts, generated/echo-alpha.ts, generated/echo-beta.ts (orval output), package.json, tsconfig.json
 python/    main.py, generated/echo-alpha-client (echo_alpha), generated/echo-beta-client (echo_beta)
 rust/      idiomatic/, functional/ (Cargo.toml + src/main.rs each), echo-alpha-client/, echo-beta-client/
 tools/     fetch-spec and generate tooling, one subdirectory per language (see tools/README.md)
@@ -188,54 +203,91 @@ All four write byte-identical snapshots from `https://localhost:38444` (checked)
 
 ## Generators
 
-Every generator is version-pinned (none was bumped for this round; progenitor 0.17.1 is
-still the latest release), runs against the committed snapshots and is deterministic:
-running it twice leaves no diff. **Generated code is committed** and never edited by hand.
+Every generator is version-pinned, runs against the committed snapshots and is
+deterministic: running it twice leaves no diff. **Generated code is committed** and never
+edited by hand. 🆕 This round TypeScript moved from openapi-typescript + openapi-fetch to
+**orval** (see [why](#why-orval-for-typescript)); the other three are unchanged
+(progenitor 0.17.1 is still the latest release).
 
 | Client | Generator (pinned) | Runtime | HTTP stack (defaults) |
 |---|---|---|---|
 | `dotnet/` | Microsoft Kiota 1.40.0 (local `dotnet tool`) | `Microsoft.Kiota.Bundle` 2.2.0 | `KiotaClientFactory` `HttpClient`: HTTP/2 via ALPN, else HTTP/1.1 |
-| `node/` | openapi-typescript 7.13.0 (`--root-types --root-types-no-schema-prefix --default-non-nullable false`) | openapi-fetch 0.17.0 | Node 24 global `fetch` (undici) |
+| 🆕 `node/` | orval 8.54.0, `client: "fetch"`, `mode: "single"`, `httpClientInjection: "factory"` ([`tools/node/orval.config.ts`](tools/node/orval.config.ts)) | none: the generated code calls the global `fetch` | Node 24 global `fetch` (undici) |
 | `python/` | openapi-python-client 0.30.0 (+ ruff 0.17.8 post-hook) | httpx2 2.18.1 | `httpx2.Client` (HTTP/1.1; no `h2` installed) |
 | `rust/` | progenitor 0.17.1 as a library + prettyplease 0.3.0, after an error-merging step (below) | reqwest 0.13.5, progenitor-client | reqwest default features: rustls + `rustls-platform-verifier`, HTTP/2 via ALPN |
 
+### Why orval for TypeScript
+
+openapi-fetch returned `{ data, error, response }`, where `error` was the union of every
+error body of the operation, not tied to `response.status`. Because the fallback had
+`code: string`, `error.code === "ForbiddenWord"` still left `ForbiddenWord | ApiError`, so
+`.word` was TS2339 until an extra `"word" in error` check. orval's fetch client returns
+`{ data, status, headers }` as a union with **one member per declared status**:
+`if (r.status === 422) r.data.word` compiles with no cast and no `in`, and `r.data.word`
+without the status check is TS2339. Its output passes the repository's full strict
+`tsconfig` (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+`noPropertyAccessFromIndexSignature`, `erasableSyntaxOnly`, no `skipLibCheck`) and runs
+under Node 24 type stripping as is (no imports, enums as `as const` objects). It also
+needs **no runtime package** (openapi-fetch was the only one) and rejects unknown keys in
+inline request bodies (TS2353). What is lost: openapi-typescript typed the response
+headers per status (although openapi-fetch never applied those types); orval types every
+response's `headers` as a plain `Headers`.
+
+orval 8.54.0 is the `latest` npm tag (8.x stable; no rc/next/alpha). It is a dev
+dependency of `tools/node` only, installed with `--ignore-scripts` (its one install script,
+esbuild's `postinstall` binary check, is not needed for generation). `npm run
+generate:check` is orval's own `--outdated` mode (exit 1 for a stale or missing file).
+`httpClientInjection: "factory"` wraps each document's operations in
+`get<Title>(fetchFn = fetch)`; it injects a `fetch`, not a base URL, and orval's
+documented base-URL options (`output.baseUrl`) are per generated file, so the example
+passes a one-line `fetch` that prefixes `<base>/<api>` to the generated path.
+
 ## Findings
 
-What each generator makes of the new API features, checked against the generated code
-and the live platform (proxy and echo APIs at i6-api `c0defc9`). 🆕 marks a row that
-changed with this round's declared `x-amzn-errortype`/`Retry-After` headers. The documents are used exactly as served; the only input change
-anywhere is the progenitor error-merging step, which runs in memory and is documented
-below. The language READMEs have the exact generator output.
+What each generator makes of the documents, checked against the generated code and the
+live platform (proxy and echo APIs at i6-api `348403c`). 🆕 marks a row that changed with
+this round: **one error type per (operation, status)**, so every per-status error
+response is a single `$ref` (no `oneOf` + discriminator any more); `BadRequest` folded
+into `ValidationError {field, reason}`; the fallback renamed `ApiError` → `UnknownError`
+and opened (`additionalProperties: true`); and orval replacing openapi-typescript. The
+documents are used exactly as served; the only input change anywhere is the progenitor
+error-merging step, which runs in memory and is documented below. The language READMEs
+have the exact generator output.
 
 Common to all four:
 
-- 🆕 **The documents now declare the error headers, and only openapi-typescript models
-  them.** Every per-status error response declares `x-amzn-errortype` (`required`, a
-  string `enum` of the type names at that status; `4XX`/`5XX`: plain optional string),
-  the 429 a required `Retry-After` (integer ≥ 1) and every 503 an optional one.
+- 🆕 **One schema per status types every error in every generator.** Kiota now generates
+  an exception class for every status (400 `ValidationError`, 422 `ForbiddenWord` /
+  `ResultTooLarge`) and no longer warns `Could not create error type`; openapi-python-client
+  decodes each status to exactly one class; orval types `data` per status; progenitor
+  still needs one type per *operation* (merge step, below).
+- 🆕 **The open `UnknownError` keeps unknown errors decodable.** An undeclared 400 on
+  `info` (scenario 10) arrives as `UnknownError {code: "ValidationError", …}` everywhere.
+  The extra members (`field`, `reason`) are kept by Kiota (`AdditionalData`),
+  openapi-python-client (`additional_properties`) and orval (`[key: string]: unknown`), and
+  dropped (ignored) by progenitor.
+- **The error headers are declared, and no generator models them.** Every per-status
+  error response declares `x-amzn-errortype` (`required`, 🆕 a one-value `enum`;
+  `4XX`/`5XX`: plain optional string), the 429 a required `Retry-After` (integer ≥ 1) and
+  every 503 an optional one.
 
   | Generator | `x-amzn-errortype` | `Retry-After` | Built-in retry |
   |---|---|---|---|
-  | Kiota 1.40.0 | not modeled (raw `ResponseHeaders`) | not modeled (raw) | `RetryHandler` honours it: QuotaExceeded call **~3.5 s** (4 requests 1 s apart) instead of ~21 s; still ends in `AggregateException` of untyped `ApiException`s |
-  | openapi-typescript 7.13.0 + openapi-fetch 0.17.0 | typed per status in `operations[op]["responses"][status]["headers"]` (`"ForbiddenWord" \| "OutputTooLarge"`), but openapi-fetch returns the plain `Response` (`get` → `string \| null`) | typed `"Retry-After": number` (optional on 503), same caveat | none |
+  | Kiota 1.40.0 | not modeled (raw `ResponseHeaders`) | not modeled (raw) | `RetryHandler` honours it: 4 requests over ~3.1 s, then `AggregateException` of untyped `ApiException`s, losing `QuotaExceeded` |
+  | 🆕 orval 8.54.0 (fetch) | not modeled (every response member has `headers: Headers`, `get` → `string \| null`) | not modeled (`get("retry-after")` → `"1"`) | none |
   | openapi-python-client 0.30.0 | ignored (raw `Response.headers`) | ignored | none |
   | progenitor 0.17.1 | ignored (raw `ResponseValue::headers()`) | ignored | none |
 
-  So every example still reads both headers from the raw response; none can drop that
-  code. Each example now also checks `Retry-After: 1` on the 429. The header always
-  equals the body's `code`.
-- **`retryable` (`x-i6-error: {status, retryable, retry_after}`) is ignored by all four**,
-  including the new `retry_after: "retry_after_ms"`. Retryability survives only as prose
-  in the operation description ("`QuotaExceeded` (429, retryable) … also sent as the
-  header `Retry-After: 1`").
-- **The `discriminator` on `code` is ignored by all four.** The error unions still decode
-  to the right type because every error schema has a one-value `code` enum and
-  `additionalProperties: false`, so only one member matches.
+  So every example reads both headers from the raw response. The header always equals
+  the body's `code`.
+- **`retryable` (`x-i6-error: {status, retryable, retry_after}`) is ignored by all four.**
+  Retryability survives only as prose in the operation description.
 - **Unsigned ranges are not used.** `int64` + `minimum: 0` (+ `maximum: 4294967295`) is
-  `long?` / `number` / `int` / `i64`; `x-i6-format: uint32|uint64` is ignored. No
-  client checks `maximum` (`repeat: 101` reaches the server everywhere).
-- **Shared schemas are generated once per API** (`ApiError`, `ValidationError`,
-  `InfoResponse`, …), so a program using both APIs needs aliases or separate variables.
+  `long?` / `number` / `int` / `i64`; `x-i6-format: uint32|uint64` is ignored. No client
+  checks `maximum` or `maxItems` (17 steps reach the server everywhere); only progenitor
+  checks `minimum: 1` (`NonZeroU32`) and `minLength`/`maxLength` (newtypes).
+- **Shared schemas are generated once per API** (`UnknownError`, `ValidationError`,
+  `InfoResponse`, …), so a program using both APIs needs aliases or separate imports.
 
 ### Kiota 1.40.0 (.NET)
 
@@ -243,40 +295,40 @@ Common to all four:
 |---|---|---|
 | `style` enum (`allOf` + `$ref`, default) | ✅ | `public EchoStyle? Style`, `enum EchoStyle { Plain, Shout, Whisper }` |
 | Defaults | ⚠️ always sent | constructor sets `Repeat = 1; Style = EchoStyle.Plain;` → body `{"message":"m","repeat":1,"style":"plain"}`; every property nullable |
-| `Transform` union (oneOf, no discriminator, externally tagged) | ⚠️ write-only | `Transform : IComposedTypeWrapper` with `TransformMember1..4`; warning `The schema Transform is a polymorphic type but does not define a discriminator. This will result in serialization errors.` Requests serialize correctly (`{"case":{"style":"title"}}`), but `AppliedStep.Step` comes back with all four members `null` |
+| `Transform` union (oneOf, no discriminator, externally tagged) | ⚠️ write-only | `Transform : IComposedTypeWrapper` with `TransformMember1..4`; warning `The schema Transform is a polymorphic type but does not define a discriminator. This will result in serialization errors.` (now the only warning). Requests serialize correctly (`{"case":{"style":"title"}}`), but `AppliedStep.Step` comes back with all four members `null` |
 | `stats` map (`additionalProperties: integer`) | ⚠️ untyped | empty class `TransformResponse_stats : IAdditionalDataHolder`; values are boxed `decimal` in `AdditionalData` |
-| Single-schema error statuses (404, 413, 415, 429, 5xx) | ✅ | status-specific exception classes, e.g. `QuotaExceeded : ApiException` with `long? RetryAfterMs`; `Exception.Message` = server message |
-| `oneOf` + discriminator error statuses (400, 422) | ❌ unchanged | still `Could not create error type for 422 in echo` (and 400 in echo/transform/reverse, 422 in transform). No `ForbiddenWord`, `ValidationError`, `TooManySteps`, `EmptyPattern` … classes at all; these fall back to the `4XX` `ApiError {Code, Message}`, fields lost |
-| 🆕 `x-amzn-errortype` | ⚠️ declared, not modeled | Kiota's C# output has no response-header models: no diff in the generated code besides comments; raw `ApiException.ResponseHeaders` (case-insensitive) |
-| 🆕 `Retry-After` | ⚠️ declared, not modeled; ✅ honoured by the runtime | the default `RetryHandler` (3 retries on 429/503/504) now waits `Retry-After` (1 s) instead of its exponential 3/6/12 s: the QuotaExceeded call takes ~3.5 s instead of ~21 s (proxy log: 4 requests 1 s apart) |
-| retryable | ⚠️ ignored, and still lossy | after the retries it throws `AggregateException: Too many retries performed…` of four untyped `ApiException`s (429), losing `QuotaExceeded` |
-| Unsigned ranges | ❌ | `long?` / `int?`, no checks |
+| 🆕 Error statuses (one schema each) | ✅ (was ❌ at 400/422) | an exception class per status: 400 `ValidationError {Field, Reason}`, 422 `ForbiddenWord {Word}` / `ResultTooLarge {StepIndex, MaxChars}`, 429 `QuotaExceeded {RetryAfterMs}`, 404/413/415/5xx; `Exception.Message` = server message; no `Could not create error type` warnings any more |
+| 🆕 `UnknownError` fallback | ✅ | `{ "XXX", UnknownError.CreateFromDiscriminatorValue }`; open, so it is an `IAdditionalDataHolder`: the undeclared 400 gives `Code == "ValidationError"`, `AdditionalData {field: "", reason: "empty path segment"}` |
+| `x-amzn-errortype` / `Retry-After` | ⚠️ declared, not modeled | no response-header models; raw `ApiException.ResponseHeaders` |
+| retryable | ⚠️ ignored, and still lossy | after the retries it throws `AggregateException: Too many retries performed…` of four untyped `ApiException`s (429) |
+| Unsigned ranges | ❌ | `long?` / `int?`; `minimum`/`minLength` unchecked (`Repeat = 0`, `From = ""` reach the server) |
 
-**Worked around:** 400/422 fields are read from the body Kiota keeps when asked
-(`BodyInspectionHandlerOption { InspectResponseBody = true }`) with Kiota's own JSON parse
-node (`GetChildNode("word")?.GetStringValue()`), untyped. The 429 call still sets
-`RetryHandlerOption { MaxRetry = 0 }`: the retry is now fast and correct, but the demo
-trigger always answers 429 and only a single attempt yields the typed `QuotaExceeded`. Applied steps are printed from the `StepKind`
-enum, because the echoed `step` can't be decoded.
+**Worked around:** 🆕 the `BodyInspectionHandlerOption` + untyped parse-node reading of
+400/422 bodies is **removed**; the example catches the generated classes. Still needed:
+`RetryHandlerOption { MaxRetry = 0 }` on the 429 call (the demo trigger always answers
+429, and only a single attempt yields the typed `QuotaExceeded`), and printing applied
+steps from the `StepKind` enum, because the echoed `step` can't be decoded.
 
-### openapi-typescript 7.13.0 + openapi-fetch 0.17.0 (Node)
+### 🆕 orval 8.54.0, fetch client (Node)
 
 | Feature | Result | Evidence |
 |---|---|---|
-| `style` enum | ✅ | `EchoStyle: "plain" \| "shout" \| "whisper"`; `"loud"` is TS2322; no runtime list of values |
-| Defaults | ✅ with `--default-non-nullable false` | `repeat?`, `style?` optional and not sent; without the flag: `TS2741: Property 'style' is missing` |
-| `Transform` union | ✅ mostly | `{ reverse: Reverse } \| { case: Case } \| { replace: Replace } \| { truncate: Truncate }`, narrowed with `"case" in step`; `{ reverse: {}, case: {…} }` still type-checks ("exactly one key" not enforced); `kind` not linked to the key |
-| `stats` map | ✅ | `{ [key: string]: number }` (`number \| undefined` on access under `noUncheckedIndexedAccess`) |
-| Error responses (`oneOf` + discriminator per status) | ⚠️ flattened | `error` is one union of every error body of the operation, not tied to `response.status`; because the `4XX`/`5XX` `ApiError` has `code: string`, `error.code === "ForbiddenWord"` still leaves `ForbiddenWord \| ApiError` (`.word` is TS2339) |
-| 🆕 `x-amzn-errortype` | ⚠️ typed, but not at runtime | `headers: { "x-amzn-errortype": "ForbiddenWord" \| "OutputTooLarge"; [name: string]: unknown }` per status (`4XX`/`5XX`: `"x-amzn-errortype"?: string`); openapi-fetch's result has `response: Response`, so `response.headers.get(…)` is `string \| null` and narrowing to the enum would need a cast |
-| 🆕 `Retry-After` | ⚠️ typed, but not at runtime | `"Retry-After": number` on the 429, `"Retry-After"?: number` on 503; on the wire it is a string (`"1"`) |
-| retryable | ❌ ignored | description text only; openapi-fetch has no retry |
-| Unsigned ranges | ❌ | `number` (above 2^53 loses precision), only a `Format:` JSDoc line |
+| `style` enum | ✅ | `export const EchoStyle = { plain: 'plain', shout: 'shout', whisper: 'whisper' } as const` + `type EchoStyle = typeof EchoStyle[keyof typeof EchoStyle]`: a runtime list of values; `"loud"` is TS2322 |
+| Defaults | ✅ not sent | `repeat?: number`, `style?: EchoStyle`; the body is the argument as given, so the server applies `1`/`plain` |
+| `Transform` union | ✅ mostly | `{ reverse: Reverse } \| { case: Case } \| { replace: Replace } \| { truncate: Truncate }`, narrowed with `"case" in step`; `{ reverse: {}, case: {…} }` still type-checks; `kind` not linked to the key |
+| `stats` map | ✅ | `{[key: string]: number}` (`number \| undefined` on access) |
+| Error responses (one `$ref` per status) | ✅ per status | `echoResponse422 = { data: ForbiddenWord; status: 422 }`, the response is the union of all statuses: `if (r.status === 422) r.data.word`, no cast. Errors are returned, not thrown. Bodies are `JSON.parse`d and cast, not validated at runtime |
+| `UnknownError` fallback (open) | ✅ | `interface UnknownError { code: string; message: string; [key: string]: unknown }` for every undeclared 4xx/5xx; extras read as `data["field"]` (`unknown`) |
+| `x-amzn-errortype` / `Retry-After` | ⚠️ declared, not modeled | `headers: Headers` on every member |
+| retryable | ❌ ignored | JSDoc text only; no retry |
+| Unsigned ranges | ❌ | `number`; `minimum`/`maximum`/`maxItems`/`minLength` only as JSDoc (`repeat: 0` type-checks) |
+| Other | | operations by `operationId` (`alpha.echo(body)`); client factory named after the document title (`getEchoAlpha`); orval's `HTTPStatusCode4xx`/`5xx` lists omit some codes (e.g. `status === 425` is TS2367) |
 
-**Worked around:** narrowing needs `code` plus an `in` check on the variant's own field
-(`error.code === "ForbiddenWord" && "word" in error`); no casts. Network errors are
-reported from `err.cause` (an `AggregateError` with an empty message for a refused
-connection). The old `node:http2` fetch adapter is gone.
+**Worked around:** the per-client base URL is a one-line `fetch` wrapper passed to the
+generated factory (see [why orval](#why-orval-for-typescript)). The old `code` + `in`
+narrowing is gone. `orval.config.ts` is a plain object, because importing orval's
+`defineConfig` types fails `tools/node`'s `skipLibCheck: false` (its `.d.mts` imports
+optional peers).
 
 ### openapi-python-client 0.30.0 (Python)
 
@@ -284,74 +336,77 @@ connection). The old `node:http2` fetch adapter is gone.
 |---|---|---|
 | `style` enum | ✅ | `class EchoStyle(StrEnum)`; field `style: EchoStyle \| Unset = EchoStyle.PLAIN` |
 | Defaults | ⚠️ always sent | `EchoRequest(message="x").to_dict()` → `{'message': 'x', 'repeat': 1, 'style': 'plain'}` |
-| `Transform` union | ⚠️ anonymous | members are `TransformType0..3` (reverse, case, replace, truncate), no `Transform` alias; decoding tries each `from_dict` in order (correct here, each member needs its own key); round-trips, `applied[].step` compares equal to the sent step |
+| `Transform` union | ⚠️ anonymous | members are `TransformType0..3` (reverse, case, replace, truncate), no `Transform` alias; decoding tries each `from_dict` in order (correct here); `applied[].step` compares equal to the sent step |
 | `stats` map | ✅ | `TransformResponseStats.additional_properties: dict[str, int]` |
-| Error responses | ✅ per status | `sync_detailed().parsed` is a union decoded by status: 422 → `ForbiddenWord \| OutputTooLarge`, 400 → `BadRequest \| ValidationError` (+ `TooManySteps`), 429 → `QuotaExceeded`, other 4xx/5xx → `ApiError`; errors are returned, not raised |
-| 🆕 `x-amzn-errortype` | ⚠️ declared, ignored | response headers are not generated (no diff besides docstrings); readable on `Response.headers` |
-| 🆕 `Retry-After` | ⚠️ declared, ignored | same; `reply.headers.get("retry-after")` → `"1"` |
+| 🆕 Error responses | ✅ one class per status | `_parse_response`: 400 → `ValidationError`, 422 → `ForbiddenWord` (echo) / `ResultTooLarge` (transform), 429 → `QuotaExceeded`, other 4xx/5xx → `UnknownError`; no trial decoding. `parsed` is still statically the union of all bodies, so `isinstance` narrows it |
+| 🆕 `UnknownError` fallback (open) | ✅ extras kept | `additional_properties == {"field": "", "reason": "empty path segment"}` |
+| `x-amzn-errortype` / `Retry-After` | ⚠️ declared, ignored | readable on `Response.headers` (`"1"`) |
 | retryable | ❌ ignored | docstring text only; no retry |
 | Unsigned ranges | ❌ | `int`, no checks |
-| Other | | no tags → `echo_alpha.api.default.echo` (the old `api.echo_alpha` stutter is gone); renamed fields `Replace.from_`, `TooManySteps.max_` |
+| Other | | `echo_alpha.api.default.echo`; renamed field `Replace.from_` (🆕 `TooManySteps.max_` gone with its type) |
 
-**Worked around:** nothing generated by hand. The two packages each have their own
-`types.Response`, so the example's `expect()` helper takes a small structural `Protocol`.
+**Worked around:** nothing generated by hand. The example's `expect()` helper narrows
+`parsed` with `isinstance` and takes a small structural `Protocol` (each package has its
+own `types.Response`).
 
 ### progenitor 0.17.1 (Rust)
 
 | Feature | Result | Evidence |
 |---|---|---|
-| Per-status error schemas | ❌ still panics as served | re-checked on the new documents: `progenitor-impl-0.17.1/src/method.rs:1202:9: assertion failed: response_types.len() <= 1` — one error type per operation only, so **no client can be generated from the documents as served**; the merge step is still needed |
-| … after the merge step | ✅ typed | `Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>>`; `EchoError` is an untagged enum `ForbiddenWord(..) \| OutputTooLarge(..) \| QuotaExceeded(..) \| ValidationError(..) \| … \| ApiError(..)`; the type no longer says which status carries which error (`response.status()` does) |
-| `style` enum | ✅ | `enum EchoStyle { Plain, Shout, Whisper }` with `Display`/`FromStr`; field `pub style: EchoStyle` |
-| Defaults | ⚠️ must be written | `repeat: NonZeroU32`, `style: EchoStyle` are not `Option`; `#[serde(default)]` only helps decoding; no builder or `Default` with default settings |
+| 🆕 Per-status error schemas | ❌ still panics as served | re-checked on the one-`$ref`-per-status documents: `progenitor-impl-0.17.1/src/method.rs:1202:9: assertion failed: response_types.len() <= 1`; one error type per **operation** only, so the merge step is still needed |
+| … after the merge step | ✅ typed | `Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>>`; `EchoError` is an untagged enum `ValidationError(..) \| NotFound(..) \| … \| ForbiddenWord(..) \| QuotaExceeded(..) \| … \| UnknownError(..)`; the type doesn't say which status carries which error (`response.status()` does) |
+| 🆕 `UnknownError` fallback (open) | ⚠️ must be last; extras dropped | no `deny_unknown_fields` any more, so it matches **any** error body; the merge step puts it last. Undeclared 400 → `InfoError::UnknownError { code: "ValidationError", .. }`, `field`/`reason` ignored |
+| `style` enum | ✅ | `enum EchoStyle { Plain, Shout, Whisper }` with `Display`/`FromStr` |
+| Defaults | ⚠️ must be written | `repeat: NonZeroU32`, `style: EchoStyle` are not `Option`; no builder or `Default` |
 | `Transform` union | ✅ best of the four | externally tagged `enum Transform { Reverse(Reverse), Case(Case), Replace(Replace), Truncate(Truncate) }`; decodes `applied[].step`; no `PartialEq` |
 | `stats` map | ✅ | `HashMap<String, i64>` |
-| 🆕 `x-amzn-errortype` | ⚠️ declared, ignored | response headers are not generated (no diff besides doc comments); `response.headers().get("x-amzn-errortype")` |
-| 🆕 `Retry-After` | ⚠️ declared, ignored | `response.headers().get("retry-after")` → `"1"` |
+| 🆕 `minLength` / `minimum` | ✅ enforced client-side | `"".parse::<ReplaceFrom>()` → `Err("shorter than 1 characters")`; `repeat: 0` unrepresentable (`NonZeroU32`); so scenarios #6/#8 differ (above) |
+| `x-amzn-errortype` / `Retry-After` | ⚠️ declared, ignored | `response.headers().get(…)` |
 | retryable | ❌ ignored | doc comment text only; no retry |
-| Unsigned ranges | ⚠️ | `int64` + `minimum: 0` + `maximum` → `i64`; only `repeat` (int32, `minimum: 1`) → `NonZeroU32`; `maxLength` → checked newtypes (`.parse()?`); `ReplaceFrom` accepts `""` (no `minLength`) |
-| Other | | with the merged document, `4XX` sorts as `400` and its `400..=499` arm shadows the `404`/`422` arms (`unreachable pattern` warnings in the generated crate); every request sends `api-version: 0.1.0`; `CommunicationError`'s message drops the cause (no "Connection refused"/`UnknownIssuer`) |
+| Unsigned ranges | ⚠️ | `int64` + `minimum: 0` → `i64`; `maximum`/`maxItems` not checked |
+| Other | | every request sends `api-version: 0.1.0`; `CommunicationError`'s message drops the cause |
 
 **Worked around:**
 - [`tools/rust/src/merge_errors.rs`](tools/rust/src/merge_errors.rs) does what
   progenitor's own TODO at that assertion describes, on the document instead of in the
-  generator: per operation it adds `<OperationId>Error = oneOf[...]` of all its error
-  schemas (nested `oneOf`s flattened, duplicates dropped, `ApiError` last) and points
-  every error response at it. It also drops status codes already covered by `4XX`/`5XX`
-  with the now-identical schema, which removes the `unreachable pattern` warnings. The
-  snapshots in `openapi/` are not changed; a user has to repeat this step.
+  generator: per operation it adds `<OperationId>Error = oneOf[...]` of its error schemas
+  (🆕 single-code schemas first in document order, `4XX`/`5XX` `UnknownError` last,
+  duplicates dropped; the nested-`oneOf` flattening is gone, there is nothing to flatten)
+  and points every error response at it. It also drops status codes already covered by
+  `4XX`/`5XX` with the now-identical schema; without that progenitor still emits a
+  `400u16..=499u16` arm before `404u16` (`unreachable pattern` warnings). The snapshots in
+  `openapi/` are not changed; a user has to repeat this step.
 - The generated crates and progenitor-client use reqwest with `default-features = false`
-  (no TLS): over `https://` they fail with `client error (Connect): invalid URL, scheme
-  is not http`. The examples add a plain `reqwest = "0.13.5"` line, which turns on
-  reqwest's defaults (rustls with the platform verifier; on Linux it reads
-  `SSL_CERT_FILE`). No TLS code. On macOS/Windows the verifier asks the OS and ignores
-  `SSL_CERT_FILE` (documented, not tested).
+  (no TLS): over `https://` they fail with `invalid URL, scheme is not http`. The examples
+  add a plain `reqwest = "0.13.5"` line, which turns on reqwest's defaults (rustls with
+  the platform verifier; on Linux it reads `SSL_CERT_FILE`). No TLS code. On
+  macOS/Windows the verifier asks the OS and ignores `SSL_CERT_FILE` (documented, not
+  tested).
 
-### Changed in this round (declared error headers, platform `c0defc9`)
+### Changed in this round (one error type per status, platform `348403c`)
 
-- **Snapshots are stable:** fetched with `Host: localhost:8443`, so `servers` (and Kiota's
-  baked-in base URL) no longer carries the port of the fetch.
-- **Kiota retries quickly and by the server's hint** (~3.5 s instead of ~21 s); it still
-  loses the typed `QuotaExceeded`, so `MaxRetry = 0` stays.
-- **openapi-typescript types both headers**, but openapi-fetch never applies those types to
-  the response.
-- **No workaround could be removed.** Every example still reads `x-amzn-errortype` from the
-  raw response; Kiota still needs `BodyInspectionHandlerOption` for 400/422 and
-  `MaxRetry = 0` for the typed 429; progenitor still needs the merge step. The examples
-  only gained the `Retry-After` check (and comments saying what is now declared).
+- **Kiota is fully typed for errors.** Classes at 400/422 appear; the
+  `BodyInspectionHandlerOption` workaround is removed. `MaxRetry = 0` on the 429 stays.
+- **TypeScript uses orval**: errors narrowed by `status` alone, no runtime dependency;
+  openapi-typescript and openapi-fetch are removed.
+- **openapi-python-client** decodes one class per status (no `ForbiddenWord |
+  OutputTooLarge`), and keeps `UnknownError`'s extra members.
+- **progenitor still needs the merge step** (one error type per operation); the step got
+  simpler (no flattening) and now orders the open `UnknownError` last.
+- **New scenarios**: `ValidationError` replaces `TooManySteps`/`EmptyPattern` (and the
+  `repeat: 101` case), plus `ResultTooLarge` and the `UnknownError` fallback.
+- Still needed everywhere: reading `x-amzn-errortype`/`Retry-After` from the raw response.
 
-### Resolved in the previous round
+### Previous round (declared error headers, platform `c0defc9`)
 
-- **h2c is gone.** The `HttpVersion.Version20`/`RequestVersionExact` settings, the
-  `node:http2` fetch adapter, `httpx_args={"http1": False, "http2": True}` with the
-  `httpx2[http2]` extra and reqwest `http2_prior_knowledge()` are all removed, from the
-  examples and from `tools/`.
-- **Generators can fetch the documents themselves** (by URL over HTTPS with the CA from
-  the environment) instead of failing with `505`.
-- **No per-API tag**, so openapi-python-client's module path is `api.default`.
-- **Typed errors with fields** replace the flat `ApiError {code, message}`: fully typed in
-  Python, typed with narrowing in TypeScript, typed in Rust after the merge step, typed
-  only for single-schema statuses in Kiota.
+- Snapshots became stable (fetched with `Host: localhost:8443`).
+- Kiota's `RetryHandler` started honouring `Retry-After` (~3.5 s instead of ~21 s), still
+  losing the typed `QuotaExceeded`.
+- No workaround could be removed; the examples gained the `Retry-After` check.
+
+Before that: h2c settings were removed from every example and tool, generators learned to
+fetch the documents by URL over HTTPS, and typed errors with fields replaced the flat
+`{code, message}`.
 
 ## The platform in one paragraph
 
@@ -359,10 +414,10 @@ A single entrypoint proxy fronts several upstream APIs, here `echo-alpha`
 (`GET /info`, `POST /echo`) and `echo-beta` (`GET /info`, `POST /reverse`,
 `POST /transform`). On **one port** it serves HTTPS (ALPN `h2` or `http/1.1`), h2c and
 cleartext HTTP/1.1. Each API's own OpenAPI 3.0.3 document at `/<api>/openapi.json` uses
-unprefixed names, declares per-status error responses (`oneOf` + `discriminator` on
-`code` where a status has several error types, and the response headers
-`x-amzn-errortype` and, where a type has a retry hint, `Retry-After`) plus `4XX`/`5XX`
-`ApiError` fallbacks, and has a `servers` URL built from the request's `Host`. Error
+unprefixed names, declares per-status error responses (one error schema per status,
+with the response headers `x-amzn-errortype` and, where a type has a retry hint,
+`Retry-After`) plus `4XX`/`5XX` `UnknownError` fallbacks (open schema), and has a
+`servers` URL built from the request's `Host`. Error
 bodies are `{"code":"<Type>","message":…,<fields>}` with the header
 `x-amzn-errortype: <Type>`; `QuotaExceeded` also sends `Retry-After: 1`.
 

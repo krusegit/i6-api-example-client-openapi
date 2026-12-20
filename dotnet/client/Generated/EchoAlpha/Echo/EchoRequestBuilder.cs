@@ -34,21 +34,23 @@ namespace I6Example.Client.EchoAlpha.Echo
         {
         }
         /// <summary>
-        /// Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).Errors, checked in this order:- `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).- `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.- `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` = characters of the styled message times `repeat`).
+        /// Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).Errors, checked in this order:- `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).- `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.- `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times `repeat`) would be longer than 100000 characters; `reason` states both numbers.
         /// </summary>
         /// <returns>A <see cref="global::I6Example.Client.EchoAlpha.Models.EchoResponse"/></returns>
         /// <param name="body">Message to echo back.</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ValidationError">When receiving a 400 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.NotFound">When receiving a 404 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.PayloadTooLarge">When receiving a 413 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.UnsupportedMediaType">When receiving a 415 status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ForbiddenWord">When receiving a 422 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.QuotaExceeded">When receiving a 429 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.InternalError">When receiving a 500 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.BadGateway">When receiving a 502 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable">When receiving a 503 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.GatewayTimeout">When receiving a 504 status code</exception>
-        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ApiError">When receiving a 4XX or 5XX status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.UnknownError">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::I6Example.Client.EchoAlpha.Models.EchoResponse?> PostAsync(global::I6Example.Client.EchoAlpha.Models.EchoRequest body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -62,20 +64,22 @@ namespace I6Example.Client.EchoAlpha.Echo
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
             var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
             {
+                { "400", global::I6Example.Client.EchoAlpha.Models.ValidationError.CreateFromDiscriminatorValue },
                 { "404", global::I6Example.Client.EchoAlpha.Models.NotFound.CreateFromDiscriminatorValue },
                 { "413", global::I6Example.Client.EchoAlpha.Models.PayloadTooLarge.CreateFromDiscriminatorValue },
                 { "415", global::I6Example.Client.EchoAlpha.Models.UnsupportedMediaType.CreateFromDiscriminatorValue },
+                { "422", global::I6Example.Client.EchoAlpha.Models.ForbiddenWord.CreateFromDiscriminatorValue },
                 { "429", global::I6Example.Client.EchoAlpha.Models.QuotaExceeded.CreateFromDiscriminatorValue },
                 { "500", global::I6Example.Client.EchoAlpha.Models.InternalError.CreateFromDiscriminatorValue },
                 { "502", global::I6Example.Client.EchoAlpha.Models.BadGateway.CreateFromDiscriminatorValue },
                 { "503", global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable.CreateFromDiscriminatorValue },
                 { "504", global::I6Example.Client.EchoAlpha.Models.GatewayTimeout.CreateFromDiscriminatorValue },
-                { "XXX", global::I6Example.Client.EchoAlpha.Models.ApiError.CreateFromDiscriminatorValue },
+                { "XXX", global::I6Example.Client.EchoAlpha.Models.UnknownError.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::I6Example.Client.EchoAlpha.Models.EchoResponse>(requestInfo, global::I6Example.Client.EchoAlpha.Models.EchoResponse.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).Errors, checked in this order:- `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).- `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.- `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` = characters of the styled message times `repeat`).
+        /// Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).Errors, checked in this order:- `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).- `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.- `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times `repeat`) would be longer than 100000 characters; `reason` states both numbers.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">Message to echo back.</param>

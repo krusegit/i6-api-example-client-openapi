@@ -27,6 +27,6 @@ Each subdirectory serves one language and does two steps:
 | Directory | Generator | Commands (run from that directory; same on Windows, macOS, Linux) |
 |---|---|---|
 | [`dotnet/`](dotnet/README.md) | Kiota 1.40.0 (local dotnet tool) | `dotnet tool restore`, `dotnet run --project FetchSpec -- --proxy URL [--authority HOST:PORT]`, `dotnet run --project Generate` |
-| [`node/`](node/README.md) | openapi-typescript 7.13.0 | `npm ci`, `npm run fetch-spec -- --proxy URL [--authority HOST:PORT]`, `npm run generate`, `npm run generate:check` |
+| [`node/`](node/README.md) | orval 8.54.0 (fetch client; config `orval.config.ts`) | `npm ci`, `npm run fetch-spec -- --proxy URL [--authority HOST:PORT]`, `npm run generate`, `npm run generate:check` (orval `--outdated`) |
 | `python/` | openapi-python-client 0.30.0 | `uv run fetch_spec.py --proxy URL [--authority HOST:PORT]`, `uv run generate.py` (configs: `echo-alpha.yaml`, `echo-beta.yaml`) |
 | `rust/` | progenitor 0.17.1 (library) + prettyplease, after merging each operation's error schemas into one `oneOf` in memory (`src/merge_errors.rs`; progenitor panics otherwise, see the top-level README) | `cargo run -- fetch-spec --proxy URL [--authority HOST:PORT]`, `cargo run -- generate` |

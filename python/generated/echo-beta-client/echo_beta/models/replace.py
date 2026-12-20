@@ -13,7 +13,7 @@ class Replace:
     """Replace every (non-overlapping, left to right) occurrence of `from` by `to`.
 
     Attributes:
-        from_ (str): The pattern, 1 to 64 characters (empty fails with `EmptyPattern`).
+        from_ (str): The pattern, 1 to 64 characters.
         to (str): The replacement, at most 64 characters.
     """
 

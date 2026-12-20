@@ -13,7 +13,7 @@ namespace I6Example.Client.EchoBeta.Models
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
     public partial class TransformRequest : IParsable
     {
-        /// <summary>Steps applied in order. More than 16 fail with `TooManySteps`(more than 64 are rejected as invalid).</summary>
+        /// <summary>Steps applied in order, at most 16.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::I6Example.Client.EchoBeta.Models.Transform>? Steps { get; set; }

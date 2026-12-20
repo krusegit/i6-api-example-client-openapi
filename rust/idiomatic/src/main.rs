@@ -7,12 +7,14 @@
 //! platform); 2 for bad arguments; a failed check panics (101).
 
 use std::error::Error;
+use std::fmt::Debug;
 use std::num::NonZeroU32;
 
-use echo_alpha::types::{EchoError, EchoRequest, EchoStyle};
+use echo_alpha::ResponseValue;
+use echo_alpha::types::{EchoError, EchoRequest, EchoStyle, InfoError};
 use echo_beta::types::{
-    Case, CaseStyle, Replace, Reverse, StepKind, Transform, TransformError, TransformRequest,
-    Truncate,
+    Case, CaseStyle, Replace, ReplaceFrom, Reverse, StepKind, Transform, TransformError,
+    TransformRequest, Truncate,
 };
 
 #[tokio::main(flavor = "current_thread")]
@@ -71,8 +73,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("result: {:?}", transformed.result);
     for applied in &transformed.applied {
         println!(
-            "step {}: {} -> {:?}",
-            applied.step_index, applied.kind, applied.output
+            "step {}: {} {:?} -> {:?}",
+            applied.step_index, applied.kind, applied.step, applied.output
         );
         // Each applied step echoes its request step back as a `Transform`.
         assert!(matches!(
@@ -93,34 +95,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
     assert_eq!(transformed.stats["steps"], 4);
 
     // Every error status of an operation decodes into one generated enum
-    // (`EchoError`, `TransformError`); `status()` says which status it was.
+    // (`EchoError`, `TransformError`, `InfoError`); `status()` says which
+    // status it was.
     println!("\n== error: ForbiddenWord");
     let request = EchoRequest {
         message: "top secret plan".parse()?,
         repeat: NonZeroU32::new(1).unwrap(),
         style: EchoStyle::Plain,
     };
-    match alpha.echo(&request).await {
-        Err(echo_alpha::Error::ErrorResponse(response)) => {
-            // Declared in the document (an enum per status), but progenitor
-            // ignores response headers: read it off the response.
-            let errortype = response.headers().get("x-amzn-errortype").cloned();
-            println!(
-                "status: {}\nx-amzn-errortype: {errortype:?}",
-                response.status()
-            );
-            match response.into_inner() {
-                EchoError::ForbiddenWord(error) => {
-                    println!(
-                        "code: {}\nmessage: {}\nword: {}",
-                        error.code, error.message, error.word
-                    );
-                    assert_eq!(error.word, "secret");
-                }
-                other => panic!("expected ForbiddenWord, got {other:?}"),
-            }
+    let response = error_response(alpha.echo(&request).await, 422);
+    let errortype = errortype_header(&response);
+    match response.into_inner() {
+        EchoError::ForbiddenWord(error) => {
+            println!("code: {}\nword: {}", error.code, error.word);
+            assert_eq!(errortype, error.code.to_string());
+            assert_eq!(error.word, "secret");
         }
-        other => panic!("expected an error response, got {other:?}"),
+        other => panic!("expected ForbiddenWord, got {other:?}"),
     }
 
     println!("\n== error: QuotaExceeded");
@@ -129,94 +120,143 @@ async fn main() -> Result<(), Box<dyn Error>> {
         repeat: NonZeroU32::new(1).unwrap(),
         style: EchoStyle::Plain,
     };
-    match alpha.echo(&request).await {
-        Err(echo_alpha::Error::ErrorResponse(response)) => {
-            // Neither `x-i6-error: {retryable: true}` nor the declared
-            // `Retry-After` header is carried into the client; it never retries.
-            let retry_after = response.headers().get("retry-after").cloned();
+    let response = error_response(alpha.echo(&request).await, 429);
+    let errortype = errortype_header(&response);
+    // `Retry-After` is declared on the 429, but progenitor ignores response
+    // headers (and never retries): read it off the response.
+    let retry_after = response.headers()["retry-after"].to_str()?.to_owned();
+    println!("retry-after: {retry_after}");
+    assert_eq!(retry_after, "1");
+    match response.into_inner() {
+        EchoError::QuotaExceeded(error) => {
             println!(
-                "status: {}\nRetry-After: {retry_after:?}",
-                response.status()
+                "code: {}\nretry_after_ms: {}",
+                error.code, error.retry_after_ms
             );
-            assert_eq!(retry_after.unwrap().to_str()?, "1");
-            match response.into_inner() {
-                EchoError::QuotaExceeded(error) => {
-                    println!(
-                        "code: {}\nretry_after_ms: {}",
-                        error.code, error.retry_after_ms
-                    );
-                    assert_eq!(error.retry_after_ms, 1000);
-                }
-                other => panic!("expected QuotaExceeded, got {other:?}"),
-            }
+            assert_eq!(errortype, error.code.to_string());
+            assert_eq!(error.retry_after_ms, 1000);
         }
-        other => panic!("expected an error response, got {other:?}"),
+        other => panic!("expected QuotaExceeded, got {other:?}"),
     }
 
-    println!("\n== error: ValidationError");
-    // `maximum: 100` is not checked client-side, so `repeat: 101` builds.
+    println!("\n== error: ValidationError (repeat)");
+    // `repeat` (`minimum: 1`) is a `NonZeroU32`, so `repeat: 0` can't be
+    // built. Trigger the server-side check instead: 1001 × 100 characters.
+    assert!(NonZeroU32::new(0).is_none());
     let request = EchoRequest {
-        message: "hello i6 ".parse()?,
-        repeat: NonZeroU32::new(101).unwrap(),
+        message: "x".repeat(1001).parse()?,
+        repeat: NonZeroU32::new(100).unwrap(),
         style: EchoStyle::Plain,
     };
-    match alpha.echo(&request).await {
-        Err(echo_alpha::Error::ErrorResponse(response)) => {
-            println!("status: {}", response.status());
-            match response.into_inner() {
-                EchoError::ValidationError(error) => {
-                    println!("field: {}\nreason: {}", error.field, error.reason);
-                    assert_eq!(error.field, "repeat");
-                }
-                other => panic!("expected ValidationError, got {other:?}"),
-            }
+    let response = error_response(alpha.echo(&request).await, 400);
+    let errortype = errortype_header(&response);
+    match response.into_inner() {
+        EchoError::ValidationError(error) => {
+            println!("field: {}\nreason: {}", error.field, error.reason);
+            assert_eq!(errortype, error.code.to_string());
+            assert_eq!(error.field, "repeat");
+            assert_eq!(
+                error.reason,
+                "the output would be 100100 characters; at most 100000 are allowed"
+            );
         }
-        other => panic!("expected an error response, got {other:?}"),
+        other => panic!("expected ValidationError, got {other:?}"),
     }
 
-    println!("\n== error: TooManySteps");
-    let request = TransformRequest {
-        text: "hello world".parse()?,
-        steps: vec![Transform::Reverse(Reverse {}); 17],
-    };
-    match beta.transform(&request).await {
-        Err(echo_beta::Error::ErrorResponse(response)) => {
-            println!("status: {}", response.status());
-            match response.into_inner() {
-                TransformError::TooManySteps(error) => {
-                    println!("code: {}\nmax: {}", error.code, error.max);
-                    assert_eq!(error.max, 16);
-                }
-                other => panic!("expected TooManySteps, got {other:?}"),
-            }
-        }
-        other => panic!("expected an error response, got {other:?}"),
-    }
-
-    println!("\n== error: EmptyPattern");
+    println!("\n== error: ValidationError (steps)");
+    // `maxItems: 16` is not checked client-side: `steps` is a plain `Vec`.
     let request = TransformRequest {
         text: "x".parse()?,
-        steps: vec![Transform::Replace(Replace {
-            from: "".parse()?,
-            to: "y".parse()?,
-        })],
+        steps: vec![Transform::Reverse(Reverse {}); 17],
     };
-    match beta.transform(&request).await {
-        Err(echo_beta::Error::ErrorResponse(response)) => {
-            println!("status: {}", response.status());
-            match response.into_inner() {
-                TransformError::EmptyPattern(error) => {
-                    println!("code: {}\nstep_index: {}", error.code, error.step_index);
-                    assert_eq!(error.step_index, 0);
-                }
-                other => panic!("expected EmptyPattern, got {other:?}"),
-            }
+    let response = error_response(beta.transform(&request).await, 400);
+    let errortype = errortype_header(&response);
+    match response.into_inner() {
+        TransformError::ValidationError(error) => {
+            println!("field: {}\nreason: {}", error.field, error.reason);
+            assert_eq!(errortype, error.code.to_string());
+            assert_eq!(error.field, "steps");
+            assert_eq!(error.reason, "must have at most 16 items");
         }
-        other => panic!("expected an error response, got {other:?}"),
+        other => panic!("expected ValidationError, got {other:?}"),
+    }
+
+    println!("\n== refused locally: steps[0].replace.from");
+    // `minLength: 1` is checked by the generated `ReplaceFrom` newtype, so a
+    // request with an empty pattern can't be built and is never sent.
+    let refused = "".parse::<ReplaceFrom>().unwrap_err();
+    println!("refused: {refused}");
+    assert_eq!(refused.to_string(), "shorter than 1 characters");
+
+    println!("\n== error: ResultTooLarge");
+    let request = TransformRequest {
+        text: "a".repeat(200).parse()?,
+        steps: vec![
+            Transform::Reverse(Reverse {}),
+            Transform::Replace(Replace {
+                from: "a".parse()?,
+                to: "b".repeat(64).parse()?,
+            }),
+        ],
+    };
+    let response = error_response(beta.transform(&request).await, 422);
+    let errortype = errortype_header(&response);
+    match response.into_inner() {
+        TransformError::ResultTooLarge(error) => {
+            println!(
+                "step_index: {}\nmax_chars: {}",
+                error.step_index, error.max_chars
+            );
+            assert_eq!(errortype, error.code.to_string());
+            assert_eq!(error.step_index, 1);
+            assert_eq!(error.max_chars, 10000);
+        }
+        other => panic!("expected ResultTooLarge, got {other:?}"),
+    }
+
+    println!("\n== error: UnknownError (undeclared 400)");
+    // `info` declares no 400. A trailing slash makes the path
+    // `/echo-alpha//info`, which the proxy refuses with a `ValidationError`;
+    // it decodes as the open `4XX` fallback `UnknownError`.
+    let odd = echo_alpha::Client::new(&format!("{base}/echo-alpha/"))?;
+    let response = error_response(odd.info().await, 400);
+    let errortype = errortype_header(&response);
+    match response.into_inner() {
+        // Only `code` and `message`: the extra members (`field`, `reason`)
+        // are accepted but not kept.
+        InfoError::UnknownError(error) => {
+            println!("code: {}\nmessage: {}", error.code, error.message);
+            assert_eq!(errortype, error.code);
+            assert_eq!(error.code, "ValidationError");
+        }
+        other => panic!("expected UnknownError, got {other:?}"),
     }
 
     println!("\nall checks passed against {base}");
     Ok(())
+}
+
+/// The documented error response of a call, after checking its status.
+fn error_response<T: Debug, E: Debug>(
+    result: Result<ResponseValue<T>, echo_alpha::Error<E>>,
+    status: u16,
+) -> ResponseValue<E> {
+    match result {
+        Err(echo_alpha::Error::ErrorResponse(response)) => {
+            println!("status: {}", response.status());
+            assert_eq!(response.status().as_u16(), status);
+            response
+        }
+        other => panic!("expected HTTP {status}, got {other:?}"),
+    }
+}
+
+/// The `x-amzn-errortype` header. It is declared in the documents (an enum
+/// per status), but progenitor ignores response headers.
+fn errortype_header<E>(response: &ResponseValue<E>) -> String {
+    let value = response.headers()["x-amzn-errortype"].to_str().unwrap();
+    println!("x-amzn-errortype: {value}");
+    value.to_owned()
 }
 
 /// The base URL: the one argument, else `I6_BASE_URL`, else the default.

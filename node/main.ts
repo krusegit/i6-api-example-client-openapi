@@ -1,18 +1,23 @@
 #!/usr/bin/env node
 // Using the i6 platform from TypeScript: calls echo-alpha `echo` and echo-beta
-// `transform` through the i6 proxy, then provokes five typed errors. Every answer
+// `transform` through the i6 proxy, then provokes seven typed errors. Every answer
 // is printed and checked. Exit 0 = all matched, 1 = failure, 2 = bad arguments.
 //
 //   node main.ts [BASE_URL]   (default: $I6_BASE_URL or https://localhost:8443)
 //
-// Copy this file into your project with `generated/` (types made by
-// openapi-typescript from each API's OpenAPI document) and add the
-// dependency `openapi-fetch`. See README.md.
-import createClient from "openapi-fetch";
-import type * as echoAlpha from "./generated/echo-alpha.ts";
-import type * as echoBeta from "./generated/echo-beta.ts";
+// Copy this file into your project with `generated/` (one fetch client per API,
+// made by orval from each API's OpenAPI document). No runtime dependencies: the
+// generated code calls Node's global fetch. See README.md.
+import * as echoAlpha from "./generated/echo-alpha.ts";
+import * as echoBeta from "./generated/echo-beta.ts";
 
 const USAGE = "usage: i6-example [BASE_URL] [--help]  (default: $I6_BASE_URL or https://localhost:8443)";
+
+/**
+ * orval's fetch clients call `fetch` with the operation's path (`/echo`). Each
+ * client factory takes the `fetch` to use; this one puts `root` in front.
+ */
+const fetchAt = (root: string): typeof fetch => (path, init) => fetch(`${root}${String(path)}`, init);
 
 async function main(args: string[]): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
@@ -24,92 +29,113 @@ async function main(args: string[]): Promise<number> {
   if (!/^https?:\/\/[^/?#]+(\/[^?#]*)?$/.test(base)) return usageError(`not an http:// or https:// URL: ${base}`);
   console.log(`i6 base URL: ${base}`);
 
-  // openapi-fetch uses Node's global fetch. The base URL is always <base>/<api>;
-  // the documents' `servers` URL is not used.
-  const alpha = createClient<echoAlpha.paths>({ baseUrl: `${base}/echo-alpha` });
-  const beta = createClient<echoBeta.paths>({ baseUrl: `${base}/echo-beta` });
+  // The base URL is always <base>/<api>; the documents' `servers` URL is not used.
+  const alpha = echoAlpha.getEchoAlpha(fetchAt(`${base}/echo-alpha`));
+  const beta = echoBeta.getEchoBeta(fetchAt(`${base}/echo-beta`));
 
+  // Every call returns `{ data, status, headers }`, a union with one member per
+  // declared status: checking `status` narrows `data` to that status's schema.
   try {
     section("echo (plain)"); // `style` omitted: the server applies its default, plain
-    const plain: echoAlpha.EchoRequest = { message: "hello i6 ", repeat: 3 };
-    const echoed = ok(await alpha.POST("/echo", { body: plain }));
+    const plain = await alpha.echo({ message: "hello i6 ", repeat: 3 });
+    if (plain.status !== 200) throw unexpected(plain, 200);
+    const echoed = plain.data;
     console.log(`message: ${JSON.stringify(echoed.message)}\nrepeated: ${echoed.repeated}\nstyle: ${echoed.style}`);
     expect("message", echoed.message, "hello i6 hello i6 hello i6 ");
     expect("repeated", echoed.repeated, 3);
-    expect("style", echoed.style, "plain");
+    expect("style", echoed.style, echoAlpha.EchoStyle.plain);
 
-    section("echo (style: shout)"); // EchoStyle is the string union "plain" | "shout" | "whisper"
-    const shout: echoAlpha.EchoRequest = { message: "hello i6", repeat: 2, style: "shout" };
-    const shouted = ok(await alpha.POST("/echo", { body: shout }));
-    console.log(`message: ${JSON.stringify(shouted.message)}\nstyle: ${shouted.style}`);
-    expect("message", shouted.message, "HELLO I6HELLO I6");
-    expect("style", shouted.style, "shout");
+    section("echo (style: shout)"); // EchoStyle: a const object plus the union "plain" | "shout" | "whisper"
+    const shout = await alpha.echo({ message: "hello i6", repeat: 2, style: echoAlpha.EchoStyle.shout });
+    if (shout.status !== 200) throw unexpected(shout, 200);
+    console.log(`message: ${JSON.stringify(shout.data.message)}\nstyle: ${shout.data.style}`);
+    expect("message", shout.data.message, "HELLO I6HELLO I6");
+    expect("style", shout.data.style, "shout");
 
     section("transform"); // each step is one member of the generated `Transform` union
     const steps: echoBeta.Transform[] = [
-      { case: { style: "title" } },
+      { case: { style: echoBeta.CaseStyle.title } },
       { replace: { from: "World", to: "There" } },
       { reverse: {} },
       { truncate: { max_chars: 5 } },
     ];
-    const transformRequest: echoBeta.TransformRequest = { text: "hello world", steps };
-    const transformed = ok(await beta.POST("/transform", { body: transformRequest }));
-    console.log(`result: ${JSON.stringify(transformed.result)}`);
-    for (const applied of transformed.applied) {
-      const { step_index, kind, step, output } = applied;
+    const transform = await beta.transform({ text: "hello world", steps });
+    if (transform.status !== 200) throw unexpected(transform, 200);
+    const { result, applied, stats } = transform.data;
+    console.log(`result: ${JSON.stringify(result)}`);
+    for (const { step_index, kind, step, output } of applied) {
       console.log(`  [${step_index}] ${kind}: ${describe(step)} -> ${JSON.stringify(output)}`);
     }
-    console.log(`stats: ${Object.entries(transformed.stats).map(([k, v]) => `${k}=${v}`).join(" ")}`);
-    expect("result", transformed.result, "erehT");
-    expect("applied steps", transformed.applied.length, 4);
-    expect("applied outputs", transformed.applied.map((a) => a.output), ["Hello World", "Hello There", "erehT olleH", "erehT"]);
-    expect("applied kinds", transformed.applied.map((a) => a.kind), ["case", "replace", "reverse", "truncate"]);
-    expect("applied steps echoed", transformed.applied.map((a) => a.step), steps);
-    expect("stats", [transformed.stats["chars_in"], transformed.stats["chars_out"], transformed.stats["steps"]], [11, 5, 4]);
+    console.log(`stats: ${Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+    expect("result", result, "erehT");
+    expect("applied outputs", applied.map((a) => a.output), ["Hello World", "Hello There", "erehT olleH", "erehT"]);
+    expect("applied kinds", applied.map((a) => a.kind), ["case", "replace", "reverse", "truncate"]);
+    expect("applied steps echoed", applied.map((a) => a.step), steps);
+    expect("stats", [stats["chars_in"], stats["chars_out"], stats["steps"]], [11, 5, 4]);
 
-    // openapi-fetch types `error` as the union of every error body of the
-    // operation, including the 4XX/5XX fallback `ApiError` whose `code` is a
-    // plain `string`. Comparing `code` therefore leaves `X | ApiError`; an `in`
-    // check on the variant's own field narrows it to `X`.
-    section("error: ForbiddenWord");
-    const forbiddenRequest: echoAlpha.EchoRequest = { message: "top secret plan" };
-    const forbidden = failed(await alpha.POST("/echo", { body: forbiddenRequest }), 422);
-    if (forbidden.code !== "ForbiddenWord" || !("word" in forbidden)) throw unexpected(forbidden);
-    console.log(`word: ${forbidden.word}`);
-    expect("word", forbidden.word, "secret");
+    section("error: ForbiddenWord"); // 422 -> `data: ForbiddenWord`, no `in` check or cast
+    const forbidden = await alpha.echo({ message: "top secret plan" });
+    if (forbidden.status !== 422) throw unexpected(forbidden, 422);
+    printError(forbidden);
+    console.log(`word: ${forbidden.data.word}`);
+    expect("word", forbidden.data.word, "secret");
 
-    // `retryable` (x-i6-error) is not in the generated types, and openapi-fetch never retries.
+    // `retryable` (x-i6-error) is not in the generated code, and nothing retries.
     section("error: QuotaExceeded");
-    const quotaRequest: echoAlpha.EchoRequest = { message: "trigger:quota" };
-    const quotaResult = await alpha.POST("/echo", { body: quotaRequest });
-    const quota = failed(quotaResult, 429);
-    if (quota.code !== "QuotaExceeded" || !("retry_after_ms" in quota)) throw unexpected(quota);
-    // Declared as `"Retry-After": number` for the 429, but read from the plain `Response` as text.
-    const retryAfter = quotaResult.response.headers.get("retry-after");
-    console.log(`retry_after_ms: ${quota.retry_after_ms}\nRetry-After: ${retryAfter}`);
-    expect("retry_after_ms", quota.retry_after_ms, 1000);
+    const quota = await alpha.echo({ message: "trigger:quota" });
+    if (quota.status !== 429) throw unexpected(quota, 429);
+    printError(quota);
+    // Declared as a required integer header, but `headers` is a plain `Headers`: text or null.
+    const retryAfter = quota.headers.get("retry-after");
+    console.log(`retry_after_ms: ${quota.data.retry_after_ms}\nRetry-After: ${retryAfter}`);
+    expect("retry_after_ms", quota.data.retry_after_ms, 1000);
     expect("Retry-After", retryAfter, "1");
 
-    section("error: ValidationError"); // repeat 101 type-checks: `maximum: 100` is not in the types
-    const tooManyRepeats: echoAlpha.EchoRequest = { message: "hello i6 ", repeat: 101 };
-    const invalid = failed(await alpha.POST("/echo", { body: tooManyRepeats }), 400);
-    if (invalid.code !== "ValidationError" || !("field" in invalid)) throw unexpected(invalid);
-    console.log(`field: ${invalid.field}\nreason: ${invalid.reason}`);
-    expect("field", invalid.field, "repeat");
+    section("error: ValidationError (repeat)"); // repeat 0 type-checks: `minimum: 1` is only JSDoc
+    const zero = await alpha.echo({ message: "m", repeat: 0 });
+    if (zero.status !== 400) throw unexpected(zero, 400);
+    printError(zero);
+    console.log(`field: ${zero.data.field}\nreason: ${zero.data.reason}`);
+    expect("field", zero.data.field, "repeat");
+    expect("reason", zero.data.reason, "must be at least 1, got 0");
 
-    section("error: TooManySteps");
-    const seventeen: echoBeta.TransformRequest = { text: "x", steps: Array.from({ length: 17 }, () => ({ reverse: {} })) };
-    const tooMany = failed(await beta.POST("/transform", { body: seventeen }), 400);
-    if (tooMany.code !== "TooManySteps" || !("max" in tooMany)) throw unexpected(tooMany);
-    console.log(`max: ${tooMany.max}`);
-    expect("max", tooMany.max, 16);
+    section("error: ValidationError (steps)"); // `maxItems: 16` is only JSDoc
+    const seventeen = await beta.transform({ text: "x", steps: Array.from({ length: 17 }, () => ({ reverse: {} })) });
+    if (seventeen.status !== 400) throw unexpected(seventeen, 400);
+    printError(seventeen);
+    console.log(`field: ${seventeen.data.field}\nreason: ${seventeen.data.reason}`);
+    expect("field", seventeen.data.field, "steps");
+    expect("reason", seventeen.data.reason, "must have at most 16 items");
 
-    section("error: EmptyPattern");
-    const emptyPattern: echoBeta.TransformRequest = { text: "x", steps: [{ replace: { from: "", to: "y" } }] };
-    const empty = failed(await beta.POST("/transform", { body: emptyPattern }), 422);
-    if (empty.code !== "EmptyPattern" || !("step_index" in empty)) throw unexpected(empty);
-    console.log(`step_index: ${empty.step_index}`);
-    expect("step_index", empty.step_index, 0);
+    section("error: ValidationError (empty pattern)"); // `from: ""` is sent; nothing checks it locally
+    const empty = await beta.transform({ text: "x", steps: [{ replace: { from: "", to: "x" } }] });
+    if (empty.status !== 400) throw unexpected(empty, 400);
+    printError(empty);
+    console.log(`field: ${empty.data.field}\nreason: ${empty.data.reason}`);
+    expect("field", empty.data.field, "steps[0].replace.from");
+
+    section("error: ResultTooLarge");
+    const huge = await beta.transform({
+      text: "a".repeat(200),
+      steps: [{ reverse: {} }, { replace: { from: "a", to: "b".repeat(64) } }],
+    });
+    if (huge.status !== 422) throw unexpected(huge, 422);
+    printError(huge);
+    console.log(`step_index: ${huge.data.step_index}\nmax_chars: ${huge.data.max_chars}`);
+    expect("step_index", huge.data.step_index, 1);
+    expect("max_chars", huge.data.max_chars, 10000);
+
+    // `info` declares no 400, so the proxy's answer to `/echo-alpha//info`
+    // (empty path segment) is the `4XX` fallback: `data: UnknownError`, an open
+    // object whose extra members are `unknown` and read by index.
+    section("error: UnknownError (undeclared 400)");
+    const slash = await echoAlpha.getEchoAlpha(fetchAt(`${base}/echo-alpha/`)).info();
+    if (slash.status !== 400) throw unexpected(slash, 400);
+    printError(slash);
+    console.log(`field: ${JSON.stringify(slash.data["field"])}\nreason: ${String(slash.data["reason"])}`);
+    expect("code", slash.data.code, "ValidationError");
+    expect("field", slash.data["field"], "");
+    expect("reason", slash.data["reason"], "empty path segment");
   } catch (err) {
     console.error(`error: ${describeError(err, base)}`);
     return 1;
@@ -126,32 +152,20 @@ function describe(step: echoBeta.Transform): string {
   return `truncate to ${step.truncate.max_chars}`;
 }
 
-/** The `data` of a successful call; otherwise throws its HTTP status and error body. */
-function ok<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (result.data === undefined) throw new Error(`HTTP ${result.response.status} ${JSON.stringify(result.error)}`);
-  return result.data;
+/**
+ * Prints an error response and checks its `x-amzn-errortype` header against
+ * `code`. The header is declared per status (`"ForbiddenWord"` on the 422), but
+ * orval types every response's `headers` as a plain `Headers`.
+ */
+function printError(response: { status: number; data: { code: string; message: string }; headers: Headers }): void {
+  const { status, data, headers } = response;
+  const errorType = headers.get("x-amzn-errortype");
+  console.log(`HTTP ${status}\nx-amzn-errortype: ${errorType}\ncode: ${data.code}\nmessage: ${data.message}`);
+  expect("x-amzn-errortype", errorType, data.code);
 }
 
-/** The `error` of a failed call, after printing it and checking the HTTP status. */
-function failed<E extends { code: string; message: string }>(
-  result: { data?: unknown; error?: E; response: Response },
-  status: number,
-): E {
-  const { data, error, response } = result;
-  if (error === undefined) throw new Error(`expected HTTP ${status}, got ${response.status} ${JSON.stringify(data)}`);
-  // The error type is also sent as the `x-amzn-errortype` header. openapi-typescript
-  // types it per status (`"ForbiddenWord" | "OutputTooLarge"` in
-  // `operations["echo"]["responses"][422]["headers"]`), but openapi-fetch hands
-  // back the plain `Response`, so `get` returns `string | null`.
-  const errorType = response.headers.get("x-amzn-errortype");
-  console.log(`HTTP ${response.status}\nx-amzn-errortype: ${errorType}\ncode: ${error.code}\nmessage: ${error.message}`);
-  expect("HTTP status", response.status, status);
-  expect("x-amzn-errortype", errorType, error.code);
-  return error;
-}
-
-function unexpected(error: { code: string }): Error {
-  return new Error(`unexpected error body ${JSON.stringify(error)}`);
+function unexpected(response: { status: number; data: unknown }, expected: number): Error {
+  return new Error(`expected HTTP ${expected}, got ${response.status} ${JSON.stringify(response.data)}`);
 }
 
 function section(title: string): void {

@@ -5,9 +5,7 @@ import httpx2
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.api_error import ApiError
 from ...models.bad_gateway import BadGateway
-from ...models.bad_request import BadRequest
 from ...models.gateway_timeout import GatewayTimeout
 from ...models.internal_error import InternalError
 from ...models.not_found import NotFound
@@ -15,6 +13,7 @@ from ...models.payload_too_large import PayloadTooLarge
 from ...models.reverse_request import ReverseRequest
 from ...models.reverse_response import ReverseResponse
 from ...models.service_unavailable import ServiceUnavailable
+from ...models.unknown_error import UnknownError
 from ...models.unsupported_media_type import UnsupportedMediaType
 from ...models.validation_error import ValidationError
 from ...types import Response
@@ -42,17 +41,16 @@ def _get_kwargs(
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     if response.status_code == 200:
@@ -61,23 +59,7 @@ def _parse_response(
         return response_200
 
     if response.status_code == 400:
-
-        def _parse_response_400(data: object) -> BadRequest | ValidationError:
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_400_type_0 = BadRequest.from_dict(data)
-
-                return response_400_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            if not isinstance(data, dict):
-                raise TypeError()
-            response_400_type_1 = ValidationError.from_dict(data)
-
-            return response_400_type_1
-
-        response_400 = _parse_response_400(response.json())
+        response_400 = ValidationError.from_dict(response.json())
 
         return response_400
 
@@ -117,12 +99,12 @@ def _parse_response(
         return response_504
 
     if 400 <= response.status_code <= 499:
-        response_4xx = ApiError.from_dict(response.json())
+        response_4xx = UnknownError.from_dict(response.json())
 
         return response_4xx
 
     if 500 <= response.status_code <= 599:
-        response_5xx = ApiError.from_dict(response.json())
+        response_5xx = UnknownError.from_dict(response.json())
 
         return response_5xx
 
@@ -135,17 +117,16 @@ def _parse_response(
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     return Response(
         status_code=HTTPStatus(response.status_code),
@@ -160,17 +141,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ReverseRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Reverse a text
 
@@ -185,7 +165,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | ValidationError | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnsupportedMediaType]
+        Response[BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -204,17 +184,16 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ReverseRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Reverse a text
@@ -230,7 +209,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | ValidationError | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnsupportedMediaType
+        BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return sync_detailed(
@@ -244,17 +223,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ReverseRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Reverse a text
 
@@ -269,7 +247,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | ValidationError | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnsupportedMediaType]
+        Response[BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -286,17 +264,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ReverseRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | ValidationError
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
     | ReverseResponse
     | ServiceUnavailable
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Reverse a text
@@ -312,7 +289,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | ValidationError | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnsupportedMediaType
+        BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ReverseResponse | ServiceUnavailable | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return (

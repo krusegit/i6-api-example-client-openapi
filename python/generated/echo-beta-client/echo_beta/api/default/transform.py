@@ -5,19 +5,16 @@ import httpx2
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.api_error import ApiError
 from ...models.bad_gateway import BadGateway
-from ...models.bad_request import BadRequest
-from ...models.empty_pattern import EmptyPattern
 from ...models.gateway_timeout import GatewayTimeout
 from ...models.internal_error import InternalError
 from ...models.not_found import NotFound
 from ...models.payload_too_large import PayloadTooLarge
 from ...models.result_too_large import ResultTooLarge
 from ...models.service_unavailable import ServiceUnavailable
-from ...models.too_many_steps import TooManySteps
 from ...models.transform_request import TransformRequest
 from ...models.transform_response import TransformResponse
+from ...models.unknown_error import UnknownError
 from ...models.unsupported_media_type import UnsupportedMediaType
 from ...models.validation_error import ValidationError
 from ...types import Response
@@ -45,20 +42,17 @@ def _get_kwargs(
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     if response.status_code == 200:
@@ -67,31 +61,7 @@ def _parse_response(
         return response_200
 
     if response.status_code == 400:
-
-        def _parse_response_400(data: object) -> BadRequest | TooManySteps | ValidationError:
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_400_type_0 = BadRequest.from_dict(data)
-
-                return response_400_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_400_type_1 = TooManySteps.from_dict(data)
-
-                return response_400_type_1
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            if not isinstance(data, dict):
-                raise TypeError()
-            response_400_type_2 = ValidationError.from_dict(data)
-
-            return response_400_type_2
-
-        response_400 = _parse_response_400(response.json())
+        response_400 = ValidationError.from_dict(response.json())
 
         return response_400
 
@@ -111,23 +81,7 @@ def _parse_response(
         return response_415
 
     if response.status_code == 422:
-
-        def _parse_response_422(data: object) -> EmptyPattern | ResultTooLarge:
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                response_422_type_0 = EmptyPattern.from_dict(data)
-
-                return response_422_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            if not isinstance(data, dict):
-                raise TypeError()
-            response_422_type_1 = ResultTooLarge.from_dict(data)
-
-            return response_422_type_1
-
-        response_422 = _parse_response_422(response.json())
+        response_422 = ResultTooLarge.from_dict(response.json())
 
         return response_422
 
@@ -152,12 +106,12 @@ def _parse_response(
         return response_504
 
     if 400 <= response.status_code <= 499:
-        response_4xx = ApiError.from_dict(response.json())
+        response_4xx = UnknownError.from_dict(response.json())
 
         return response_4xx
 
     if 500 <= response.status_code <= 599:
-        response_5xx = ApiError.from_dict(response.json())
+        response_5xx = UnknownError.from_dict(response.json())
 
         return response_5xx
 
@@ -170,20 +124,17 @@ def _parse_response(
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     return Response(
         status_code=HTTPStatus(response.status_code),
@@ -198,20 +149,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: TransformRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Apply a pipeline of text transformations
 
@@ -219,13 +167,13 @@ def sync_detailed(
     (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode
     scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated
     word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate`
-    (keep the first `max_chars` characters).
+    (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
 
     Errors:
-    - `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
-    - `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
+    - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field`
+    `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
     - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
-    Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+    Steps run in order, so the first such step decides.
 
     Args:
         body (TransformRequest): A text and the pipeline of steps to apply to it, in order.
@@ -235,7 +183,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | TooManySteps | ValidationError | EmptyPattern | ResultTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ServiceUnavailable | TransformResponse | UnsupportedMediaType]
+        Response[BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ResultTooLarge | ServiceUnavailable | TransformResponse | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -254,20 +202,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: TransformRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Apply a pipeline of text transformations
@@ -276,13 +221,13 @@ def sync(
     (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode
     scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated
     word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate`
-    (keep the first `max_chars` characters).
+    (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
 
     Errors:
-    - `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
-    - `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
+    - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field`
+    `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
     - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
-    Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+    Steps run in order, so the first such step decides.
 
     Args:
         body (TransformRequest): A text and the pipeline of steps to apply to it, in order.
@@ -292,7 +237,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | TooManySteps | ValidationError | EmptyPattern | ResultTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ServiceUnavailable | TransformResponse | UnsupportedMediaType
+        BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ResultTooLarge | ServiceUnavailable | TransformResponse | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return sync_detailed(
@@ -306,20 +251,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: TransformRequest,
 ) -> Response[
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
 ]:
     """Apply a pipeline of text transformations
 
@@ -327,13 +269,13 @@ async def asyncio_detailed(
     (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode
     scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated
     word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate`
-    (keep the first `max_chars` characters).
+    (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
 
     Errors:
-    - `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
-    - `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
+    - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field`
+    `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
     - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
-    Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+    Steps run in order, so the first such step decides.
 
     Args:
         body (TransformRequest): A text and the pipeline of steps to apply to it, in order.
@@ -343,7 +285,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | BadGateway | BadRequest | TooManySteps | ValidationError | EmptyPattern | ResultTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ServiceUnavailable | TransformResponse | UnsupportedMediaType]
+        Response[BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ResultTooLarge | ServiceUnavailable | TransformResponse | UnknownError | UnsupportedMediaType | ValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -360,20 +302,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: TransformRequest,
 ) -> (
-    ApiError
-    | BadGateway
-    | BadRequest
-    | TooManySteps
-    | ValidationError
-    | EmptyPattern
-    | ResultTooLarge
+    BadGateway
     | GatewayTimeout
     | InternalError
     | NotFound
     | PayloadTooLarge
+    | ResultTooLarge
     | ServiceUnavailable
     | TransformResponse
+    | UnknownError
     | UnsupportedMediaType
+    | ValidationError
     | None
 ):
     """Apply a pipeline of text transformations
@@ -382,13 +321,13 @@ async def asyncio(
     (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode
     scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated
     word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate`
-    (keep the first `max_chars` characters).
+    (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
 
     Errors:
-    - `TooManySteps` (400): more than 16 steps (more than 64 are a `ValidationError`).
-    - `EmptyPattern` (422): a `replace` step has an empty `from`; `step_index` names it.
+    - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field`
+    `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
     - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it.
-    Steps run in order, so the first failing step decides; `TooManySteps` is checked first.
+    Steps run in order, so the first such step decides.
 
     Args:
         body (TransformRequest): A text and the pipeline of steps to apply to it, in order.
@@ -398,7 +337,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | BadGateway | BadRequest | TooManySteps | ValidationError | EmptyPattern | ResultTooLarge | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ServiceUnavailable | TransformResponse | UnsupportedMediaType
+        BadGateway | GatewayTimeout | InternalError | NotFound | PayloadTooLarge | ResultTooLarge | ServiceUnavailable | TransformResponse | UnknownError | UnsupportedMediaType | ValidationError
     """
 
     return (

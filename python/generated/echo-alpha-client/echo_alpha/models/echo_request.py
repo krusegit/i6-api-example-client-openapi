@@ -20,7 +20,7 @@ class EchoRequest:
             `QuotaExceeded`; the words `forbidden`, `secret` and `classified` (any
             case) fail with `ForbiddenWord`.
         repeat (int | Unset): How many times to repeat the message. The output must not exceed 100000
-            characters (`OutputTooLarge`). Default: 1.
+            characters (otherwise a `ValidationError` at `repeat`). Default: 1.
         style (EchoStyle | Unset): How the message is transformed before it is repeated. Default: EchoStyle.PLAIN.
     """
 

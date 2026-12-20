@@ -44,7 +44,7 @@ namespace I6Example.Client.EchoAlpha.Info
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.BadGateway">When receiving a 502 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable">When receiving a 503 status code</exception>
         /// <exception cref="global::I6Example.Client.EchoAlpha.Models.GatewayTimeout">When receiving a 504 status code</exception>
-        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.ApiError">When receiving a 4XX or 5XX status code</exception>
+        /// <exception cref="global::I6Example.Client.EchoAlpha.Models.UnknownError">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::I6Example.Client.EchoAlpha.Models.InfoResponse?> GetAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -62,7 +62,7 @@ namespace I6Example.Client.EchoAlpha.Info
                 { "502", global::I6Example.Client.EchoAlpha.Models.BadGateway.CreateFromDiscriminatorValue },
                 { "503", global::I6Example.Client.EchoAlpha.Models.ServiceUnavailable.CreateFromDiscriminatorValue },
                 { "504", global::I6Example.Client.EchoAlpha.Models.GatewayTimeout.CreateFromDiscriminatorValue },
-                { "XXX", global::I6Example.Client.EchoAlpha.Models.ApiError.CreateFromDiscriminatorValue },
+                { "XXX", global::I6Example.Client.EchoAlpha.Models.UnknownError.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::I6Example.Client.EchoAlpha.Models.InfoResponse>(requestInfo, global::I6Example.Client.EchoAlpha.Models.InfoResponse.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }

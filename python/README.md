@@ -31,16 +31,32 @@ with alpha, beta:
     done = transform.sync_detailed(client=beta, body=TransformRequest(text="hello world", steps=steps))
 
     reply = echo.sync_detailed(client=alpha, body=EchoRequest(message="top secret plan"))
+    # A 422 always decodes as ForbiddenWord; `parsed` is typed as the union of all
+    # of echo's bodies, so `isinstance` narrows it for the type checker.
     if reply.status_code == 422 and isinstance(reply.parsed, ForbiddenWord):
         print(reply.parsed.word)                                    # "secret"
 ```
 
 `main.py` wraps the `status_code` + `isinstance` narrowing in one small
-`expect(reply, status, Type)` helper and runs, in order, each under a
-`== <title>` header and each checked: `echo (plain)`, `echo (style: shout)`,
-`transform` (four union steps, every applied step, the `stats` map), and the
-errors `ForbiddenWord` (422), `QuotaExceeded` (429), `ValidationError` (400),
-`TooManySteps` (400) and `EmptyPattern` (422).
+`expect(reply, status, Type)` helper (`expect_error` also checks that the
+`x-amzn-errortype` header equals the body's `code`) and runs, in order, each
+under a `== <title>` header and each checked: `echo (plain)`,
+`echo (style: shout)`, `transform` (four union steps, every applied step, the
+`stats` map), and the errors `ForbiddenWord` (422), `QuotaExceeded` (429, plus
+`Retry-After: 1`), `ValidationError` (400) for `repeat: 0`, for 17 steps and
+for an empty `replace.from` (`steps[0].replace.from`), `ResultTooLarge` (422),
+and the `4XX` fallback `UnknownError` (below).
+
+**The `UnknownError` fallback.** `info` declares no 400, so `main.py` calls it
+through a third client whose base URL is `<base>/echo-alpha//`: httpx2 joins
+that and `/info` to `/echo-alpha//info` and the proxy answers
+`400 ValidationError {"field": "", "reason": "empty path segment"}`. The
+generated client decodes it with the operation's `4XX` schema, the open
+`UnknownError`: `code` is a plain `str` (`"ValidationError"`) and the members it
+doesn't model are kept in `additional_properties`. (`<base>/echo-alpha/` is no
+trigger, httpx2 drops the leading `/` of `/info` when joining; neither is
+`<base>/echo-alpha/x/..`, httpx2 removes the dot segment, so the proxy answers
+200.)
 
 ## Use it in your own project
 
@@ -142,9 +158,11 @@ byte for byte. `generate.py` runs the generator with
 `--fail-on-warning` into a freshly deleted output directory, drops tool caches
 and normalises line endings; two runs give identical output.
 
-Checks: `ruff check` and `ruff format --check` clean; `mypy --strict main.py`
-and `pyright main.py` clean; `mypy --strict` over both generated packages:
-`Success: no issues found in 94 source files`.
+Checks: `ruff check` and `ruff format --check` (the locked ruff 0.17.8, from
+`tools/python/`) clean; from `python/`, `uv run --with mypy mypy --strict main.py`
+(mypy 2.5.0) and pyright 1.1.414 in strict mode on `main.py` clean;
+`mypy --strict -p echo_alpha -p echo_beta`:
+`Success: no issues found in 84 source files`.
 
 ## Findings: openapi-python-client 0.30.0 and the per-API documents
 
@@ -172,41 +190,49 @@ Generation passes with `--fail-on-warning` and no output beyond
   `AppliedStep.step` has the same union; `main.py` reads it with `match`
   (exhaustive for mypy) and checks it equals the step sent (attrs equality).
   `kind` is `StepKind(StrEnum)`.
-- **Renamed properties.** `replace.from` is `Replace.from_`, `TooManySteps.max`
-  is `max_`.
+- **Renamed properties.** `replace.from` is `Replace.from_` (a keyword).
 - **`stats` map.** `TransformResponseStats` with
   `additional_properties: dict[str, int]` plus `__getitem__`/`__contains__`;
   no fields.
-- **Typed errors per status (oneOf + discriminator).** `sync_detailed` returns
-  `Response[EchoResponse | BadRequest | ValidationError | ForbiddenWord | OutputTooLarge | QuotaExceeded | NotFound | ... | ApiError]`
-  (14 types for echo). `_parse_response` switches on the status: 422 →
-  `ForbiddenWord | OutputTooLarge`, 400 → `BadRequest | ValidationError`,
-  429 → `QuotaExceeded`, 404/413/415/500/502/503/504 → their single type,
-  other 4xx/5xx → `ApiError`. The `discriminator` is ignored: each oneOf is
-  decoded by trial in order. It still picks the right class because every
-  error's `code` is a one-value enum (`ForbiddenWordCode.FORBIDDENWORD =
-  "ForbiddenWord"`) and `from_dict` raises `ValueError` on a different code.
-  Verified: 422 with a 1,000,000-character output decodes as `OutputTooLarge`,
-  400 `ValidationError` is not swallowed by `BadRequest`. Statuses all matched.
-  No exceptions are raised for documented errors; callers narrow with
-  `isinstance`. `sync()` returns the same union without the status.
+- **Typed errors per status (one schema each).** `sync_detailed` returns
+  `Response[EchoResponse | ValidationError | ForbiddenWord | QuotaExceeded | NotFound | ... | UnknownError]`
+  (12 types for echo, 11 for transform). `_parse_response` switches on the
+  status and calls exactly one `from_dict`: 400 → `ValidationError`, 422 →
+  `ForbiddenWord` (echo) / `ResultTooLarge` (transform), 429 →
+  `QuotaExceeded`, 404/413/415/500/502/503/504 → their single type, any other
+  4xx/5xx → `UnknownError`. No trial decoding any more. The static type of
+  `parsed` is still the whole union (Python can't tie it to the status), so
+  callers narrow with `isinstance`; at runtime it always matches. Each
+  error's `code` is a one-value `StrEnum` (`ForbiddenWordCode.FORBIDDENWORD`)
+  that compares equal to its string. No exceptions are raised for documented
+  errors. `sync()` returns the same union without the status.
+- **`UnknownError` (open fallback).** `code: str`, `message: str` plus
+  `additional_properties: dict[str, Any]` with `__getitem__`/`__contains__`:
+  extra members are kept (verified: a 400 on `info` gives
+  `additional_properties == {"field": "", "reason": "empty path segment"}`).
+  The typed errors are closed: `from_dict` drops unknown members.
 - **`raise_on_unexpected_status`.** Only reachable for statuses outside 200
-  and 4xx/5xx (e.g. 3xx), since `4XX`/`5XX` map to `ApiError`. A non-JSON body
-  raises `JSONDecodeError` (a `ValueError`) inside the generated call.
+  and 4xx/5xx (e.g. 3xx), since `4XX`/`5XX` map to `UnknownError`. A non-JSON
+  body raises `JSONDecodeError` (a `ValueError`) inside the generated call.
 - **`x-amzn-errortype` and `Retry-After`.** Now declared in the documents
   (per-status `enum`; the 429's `Retry-After` required, integer ≥ 1), but
   openapi-python-client does not generate response headers: regenerating
-  changed only docstrings. Both are reachable on `Response.headers`
-  (`main.py` prints the first for every error and checks `Retry-After == "1"`
-  on the 429).
+  changed only docstrings. Both are reachable on `Response.headers` as raw
+  strings (`main.py` prints the first for every error and checks it equals
+  the body's `code`, including `UnknownError`'s, and checks
+  `Retry-After == "1"` on the 429).
 - **Retryable (`x-i6-error: {retryable, retry_after}`).** Ignored by the
   generator, and the client never retries; only the docstring text in the
   operation description survives.
 - **Unsigned ranges.** `int64` + `minimum: 0` (+ `maximum: 4294967295`) are
-  plain `int`; no range checks: `EchoRequest(message="x", repeat=101)` is sent
-  and the server answers 400 `ValidationError`.
-- **Same-named types in each package.** Both packages define `ApiError`,
-  `BadRequest`, `ValidationError`, `InfoResponse` etc. as unrelated classes;
-  import each from its own package.
+  plain `int`; no range checks: `EchoRequest(message="m", repeat=0)` is sent
+  and the server answers 400 `ValidationError` (`repeat`,
+  `must be at least 1, got 0`). String lengths aren't checked either:
+  `Replace(from_="", ...)` is sent and refused with field
+  `steps[0].replace.from`.
+- **Same-named types in each package.** Both packages define
+  `UnknownError`, `ValidationError`, `InfoResponse` etc. as unrelated classes;
+  import each from its own package (`main.py` imports echo-beta's as
+  `BetaValidationError`).
 - **Unused model.** `MethodNotAllowed` is generated from `components` but no
   operation references it.

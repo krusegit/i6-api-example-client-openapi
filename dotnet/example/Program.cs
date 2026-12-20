@@ -11,11 +11,13 @@ using I6Example.Client.EchoBeta;
 using I6Example.Client.EchoBeta.Models;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
-using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Bundle;
 using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
-using AlphaError = I6Example.Client.EchoAlpha.Models.ApiError;
-using BetaError = I6Example.Client.EchoBeta.Models.ApiError;
+
+// Both documents define ValidationError and UnknownError, so each API has its own class.
+using AlphaUnknownError = I6Example.Client.EchoAlpha.Models.UnknownError;
+using AlphaValidationError = I6Example.Client.EchoAlpha.Models.ValidationError;
+using BetaValidationError = I6Example.Client.EchoBeta.Models.ValidationError;
 
 const string Usage = """
     Usage: i6-example [BASE_URL]
@@ -90,8 +92,10 @@ try
     Console.WriteLine($"result \"{transformed?.Result}\"");
     foreach (var step in transformed?.Applied ?? [])
     {
-        // Kiota cannot decode the echoed `step` (no discriminator), so read the StepKind enum instead.
-        Console.WriteLine($"  step {step.StepIndex}: {step.Kind,-8} -> \"{step.Output}\"");
+        // Kiota cannot decode the echoed `step` (all four members stay null), so the step is
+        // printed from the StepKind enum.
+        var decoded = step.Step is { TransformMember1: null, TransformMember2: null, TransformMember3: null, TransformMember4: null } ? "not decoded" : "decoded";
+        Console.WriteLine($"  step {step.StepIndex}: {step.Kind,-8} (step: {decoded}) -> \"{step.Output}\"");
     }
 
     // map<string, uint64> becomes an empty class whose entries land in AdditionalData (boxed numbers).
@@ -103,60 +107,71 @@ try
             && stats.GetValueOrDefault("chars_in") == 11 && stats.GetValueOrDefault("chars_out") == 5 && stats.GetValueOrDefault("steps") == 4,
         "transform does not match");
 
-    // Errors with a single schema per status (404, 413, 415, 429, 500, 502, 503, 504) get their own
-    // generated exception class. The 400 and 422 bodies are oneOf + discriminator; Kiota cannot
-    // build an error type for them ("Could not create error type for 422 in echo") and falls back
-    // to the 4XX/5XX ApiError {Code, Message}. Their extra fields are only in the raw body, which
-    // Kiota's BodyInspectionHandler keeps when asked to; Kiota's own JSON parse node reads it.
+    // Every declared error status has exactly one schema, and Kiota generates one exception class
+    // per status (400 ValidationError, 422 ForbiddenWord/ResultTooLarge, 429 QuotaExceeded, …),
+    // each with its own fields and a one-value `code` enum. Undeclared 4xx/5xx map to UnknownError.
     Header("error: ForbiddenWord");
-    var forbiddenBody = new BodyInspectionHandlerOption { InspectResponseBody = true };
-    var forbidden = await Expect<AlphaError>(() =>
-        alpha.Echo.PostAsync(new EchoRequest { Message = "top secret plan" }, c => c.Options.Add(forbiddenBody)));
-    var word = (await ErrorBody(forbiddenBody)).GetChildNode("word")?.GetStringValue();
-    // The document declares x-amzn-errortype (an enum per status), but Kiota does not model
-    // response headers: it is a raw string in ResponseHeaders, like every other header.
-    var errorType = ResponseHeader(forbidden, "x-amzn-errortype");
-    Console.WriteLine($"HTTP {forbidden.ResponseStatusCode} {forbidden.Code} (x-amzn-errortype {errorType}): {forbidden.Message} (word: {word})");
-    Check(forbidden is { ResponseStatusCode: 422, Code: "ForbiddenWord" } && word == "secret", "expected 422 ForbiddenWord with word 'secret'");
+    var forbidden = await Expect<ForbiddenWord>(() => alpha.Echo.PostAsync(new EchoRequest { Message = "top secret plan" }));
+    Console.WriteLine($"{Status(forbidden, forbidden.Code?.ToString())}: {forbidden.Message} (word: {forbidden.Word})");
+    Check(forbidden is { ResponseStatusCode: 422, Word: "secret" }, "expected 422 ForbiddenWord with word 'secret'");
 
     Header("error: QuotaExceeded");
-    // 429 has its own class with a typed RetryAfterMs. Kiota's default RetryHandler retries 429,
-    // 503 and 504 by itself, waiting the Retry-After seconds (3 retries 1 s apart here), and then
-    // throws an AggregateException of plain ApiExceptions, losing the typed error. This trigger
-    // never succeeds, so turn the retries off to get the QuotaExceeded.
+    // Kiota's default RetryHandler retries 429, 503 and 504 by itself (3 times, waiting the
+    // Retry-After seconds) and then throws an AggregateException of plain ApiExceptions, losing
+    // the typed error. This trigger never succeeds, so turn the retries off to get QuotaExceeded.
     var quota = await Expect<QuotaExceeded>(() =>
         alpha.Echo.PostAsync(new EchoRequest { Message = "trigger:quota" }, c => c.Options.Add(new RetryHandlerOption { MaxRetry = 0 })));
+    // Retry-After is declared but not modeled: like x-amzn-errortype it is a raw ResponseHeaders string.
     var retryAfter = ResponseHeader(quota, "Retry-After");
-    Console.WriteLine($"HTTP {quota.ResponseStatusCode} {quota.Code}: {quota.Message} (retry_after_ms: {quota.RetryAfterMs}, Retry-After: {retryAfter})");
+    Console.WriteLine($"{Status(quota, quota.Code?.ToString())}: {quota.Message} (retry_after_ms: {quota.RetryAfterMs}, Retry-After: {retryAfter})");
     Check(quota is { ResponseStatusCode: 429, RetryAfterMs: 1000 } && retryAfter == "1", "expected 429 QuotaExceeded, retry_after_ms 1000, Retry-After 1");
 
-    Header("error: ValidationError");
-    var invalidBody = new BodyInspectionHandlerOption { InspectResponseBody = true };
-    var invalid = await Expect<AlphaError>(() =>
-        alpha.Echo.PostAsync(new EchoRequest { Message = "hello i6 ", Repeat = 101 }, c => c.Options.Add(invalidBody)));
-    var invalidFields = await ErrorBody(invalidBody);
-    var field = invalidFields.GetChildNode("field")?.GetStringValue();
-    var reason = invalidFields.GetChildNode("reason")?.GetStringValue();
-    Console.WriteLine($"HTTP {invalid.ResponseStatusCode} {invalid.Code}: field {field}, reason {reason}");
-    Check(invalid is { ResponseStatusCode: 400, Code: "ValidationError" } && field == "repeat", "expected 400 ValidationError on field 'repeat'");
+    Header("error: ValidationError (repeat)");
+    // `repeat` is `int?`: its minimum 1 is not checked client-side, so 0 reaches the server.
+    var repeat = await Expect<AlphaValidationError>(() => alpha.Echo.PostAsync(new EchoRequest { Message = "m", Repeat = 0 }));
+    Console.WriteLine($"{Status(repeat, repeat.Code?.ToString())}: field {repeat.Field}, reason {repeat.Reason}");
+    Check(repeat is { ResponseStatusCode: 400, Field: "repeat", Reason: "must be at least 1, got 0" }, "expected 400 ValidationError on field 'repeat'");
 
-    Header("error: TooManySteps");
-    var tooManyBody = new BodyInspectionHandlerOption { InspectResponseBody = true };
+    Header("error: ValidationError (steps)");
     var tooManySteps = Enumerable.Range(0, 17).Select(_ => new Transform { TransformMember1 = new() { Reverse = new() } }).ToList();
-    var tooMany = await Expect<BetaError>(() =>
-        beta.Transform.PostAsync(new TransformRequest { Text = "x", Steps = tooManySteps }, c => c.Options.Add(tooManyBody)));
-    var max = (await ErrorBody(tooManyBody)).GetChildNode("max")?.GetLongValue();
-    Console.WriteLine($"HTTP {tooMany.ResponseStatusCode} {tooMany.Code}: {tooMany.Message} (max: {max})");
-    Check(tooMany is { ResponseStatusCode: 400, Code: "TooManySteps" } && max == 16, "expected 400 TooManySteps with max 16");
+    var tooMany = await Expect<BetaValidationError>(() => beta.Transform.PostAsync(new TransformRequest { Text = "x", Steps = tooManySteps }));
+    Console.WriteLine($"{Status(tooMany, tooMany.Code?.ToString())}: field {tooMany.Field}, reason {tooMany.Reason}");
+    Check(tooMany is { ResponseStatusCode: 400, Field: "steps", Reason: "must have at most 16 items" }, "expected 400 ValidationError on field 'steps'");
 
-    Header("error: EmptyPattern");
-    var emptyBody = new BodyInspectionHandlerOption { InspectResponseBody = true };
-    var emptyStep = new Transform { TransformMember3 = new() { Replace = new() { From = "", To = "y" } } };
-    var empty = await Expect<BetaError>(() =>
-        beta.Transform.PostAsync(new TransformRequest { Text = "x", Steps = [emptyStep] }, c => c.Options.Add(emptyBody)));
-    var stepIndex = (await ErrorBody(emptyBody)).GetChildNode("step_index")?.GetLongValue();
-    Console.WriteLine($"HTTP {empty.ResponseStatusCode} {empty.Code}: {empty.Message} (step_index: {stepIndex})");
-    Check(empty is { ResponseStatusCode: 422, Code: "EmptyPattern" } && stepIndex == 0, "expected 422 EmptyPattern with step_index 0");
+    Header("error: ValidationError (empty pattern)");
+    // `from` has minLength 1, but Kiota does not check it, so the server refuses the empty pattern.
+    var emptyStep = new Transform { TransformMember3 = new() { Replace = new() { From = "", To = "x" } } };
+    var empty = await Expect<BetaValidationError>(() => beta.Transform.PostAsync(new TransformRequest { Text = "x", Steps = [emptyStep] }));
+    Console.WriteLine($"{Status(empty, empty.Code?.ToString())}: field {empty.Field}, reason {empty.Reason}");
+    Check(empty is { ResponseStatusCode: 400, Field: "steps[0].replace.from" }, "expected 400 ValidationError on field 'steps[0].replace.from'");
+
+    Header("error: ResultTooLarge");
+    var growing = new TransformRequest
+    {
+        Text = new string('a', 200),
+        Steps =
+        [
+            new() { TransformMember1 = new() { Reverse = new() } },
+            new() { TransformMember3 = new() { Replace = new() { From = "a", To = new string('b', 64) } } },
+        ],
+    };
+    var tooLarge = await Expect<ResultTooLarge>(() => beta.Transform.PostAsync(growing));
+    Console.WriteLine($"{Status(tooLarge, tooLarge.Code?.ToString())}: {tooLarge.Message} (step_index: {tooLarge.StepIndex}, max_chars: {tooLarge.MaxChars})");
+    Check(tooLarge is { ResponseStatusCode: 422, StepIndex: 1, MaxChars: 10000 }, "expected 422 ResultTooLarge at step_index 1, max_chars 10000");
+
+    Header("error: UnknownError (4XX fallback)");
+    // `info` declares no 400. A base URL with an empty path segment (<base>//echo-alpha) makes the
+    // proxy refuse the request target with a 400 ValidationError, which the client only knows as
+    // the open `4XX` UnknownError: `code` and `message` are typed, the rest is in AdditionalData.
+    // (A trailing slash on BaseUrl is trimmed by the adapter, and System.Uri removes `x/..`.)
+    using var oddAdapter = new DefaultRequestAdapter(new AnonymousAuthenticationProvider()) { BaseUrl = $"{root}//echo-alpha" };
+    var unknown = await Expect<AlphaUnknownError>(() => new EchoAlphaClient(oddAdapter).Info.GetAsync());
+    var extra = unknown.AdditionalData.AsReadOnly();
+    Console.WriteLine($"{Status(unknown, unknown.Code)}: {unknown.Message} (extra members: {string.Join(", ", extra.Select(kv => $"{kv.Key} \"{kv.Value}\""))})");
+    Check(
+        unknown is { ResponseStatusCode: 400, Code: "ValidationError" }
+            && extra.GetValueOrDefault("field") is "" && extra.GetValueOrDefault("reason") is "empty path segment",
+        "expected 400 UnknownError with code ValidationError, field '' and reason 'empty path segment'");
 
     Console.WriteLine($"\nall checks passed against {root}");
     return 0;
@@ -214,9 +229,12 @@ static async Task<T> Expect<T>(Func<Task> call)
 static string? ResponseHeader(ApiException e, string name) =>
     e.ResponseHeaders.TryGetValue(name, out var values) ? values.FirstOrDefault() : null;
 
-// Parses the error body that BodyInspectionHandlerOption captured, with Kiota's JSON parse node.
-static async Task<IParseNode> ErrorBody(BodyInspectionHandlerOption captured)
+// "HTTP <status> <code> (x-amzn-errortype <header>)", after checking that the header equals the
+// body's `code`. The header is declared per status (a one-value enum), but Kiota does not model
+// response headers, so it is the raw string from ResponseHeaders.
+static string Status(ApiException e, string? code)
 {
-    await using var stream = captured.ResponseBody;
-    return await ParseNodeFactoryRegistry.DefaultInstance.GetRootParseNodeAsync("application/json", stream);
+    var errorType = ResponseHeader(e, "x-amzn-errortype");
+    Check(code is not null && errorType == code, $"x-amzn-errortype '{errorType}' does not match code '{code}'");
+    return $"HTTP {e.ResponseStatusCode} {code} (x-amzn-errortype {errorType})";
 }
