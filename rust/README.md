@@ -116,11 +116,11 @@ Exit status is 0 when everything matched and 2 for bad arguments (more than
 one argument). On failure, `idiomatic` exits with 1 for a failed call and 101
 for a failed check (`assert_eq!`/`panic!`); `functional` exits with 1 for any
 failure and prints one `error: …` line. With the platform down
-(`https://localhost:9`), both exit with 1:
+(`https://localhost:38459`, a closed port), both exit with 1:
 
 ```text
-idiomatic:  Error: Communication Error: error sending request for url (https://localhost:9/echo-alpha/echo)
-functional: error: echo (plain): cannot reach the platform: error sending request for url (https://localhost:9/echo-alpha/echo): client error (Connect): tcp connect error: Connection refused (os error 111)
+idiomatic:  Error: Communication Error: error sending request for url (https://localhost:38459/echo-alpha/echo)
+functional: error: echo (plain): cannot reach the platform: error sending request for url (https://localhost:38459/echo-alpha/echo): client error (Connect): tcp connect error: Connection refused (os error 111)
 ```
 
 ## TLS trust and HTTP versions
@@ -169,9 +169,12 @@ cargo run --manifest-path tools/rust/Cargo.toml -- generate
 `--proxy`, then `I6_BASE_URL`, then `https://localhost:8443`) and writes it
 pretty-printed, byte-identical to Python's
 `json.dumps(doc, indent=2, ensure_ascii=False) + "\n"`. The proxy derives
-`servers` from the request's Host, so the committed snapshots are only
-reproduced from `https://localhost:38444`; fetching from
-`http://127.0.0.1:38444` changes the two `servers` lines.
+`servers` from the request's authority, so `fetch-spec` sends
+`Host: localhost:8443` (`--authority` to change it) over HTTP/1.1
+(`http1_only()`: over HTTP/2 reqwest takes `:authority` from the URL and the
+proxy ignores the extra `host` header). The snapshots thus say
+`https://localhost:8443/<api>` from any port; fetching over `http://` still
+changes the scheme.
 
 `generate` is progenitor's documented `build.rs` recipe
 (`Generator::build(&GenerationSettings::default(), &spec)`, `generate_sdk()`,
@@ -222,10 +225,15 @@ types.
   same schema; the status match is now `200u16`, `400u16..=499u16`,
   `500u16..=599u16 => Err(Error::ErrorResponse(…))`, else
   `Error::UnexpectedResponse`.
-- **`x-amzn-errortype`:** sent with every error, not declared in the
-  documents, so nothing is generated for it. Both examples read it from
-  `ResponseValue::headers()` (`response.headers().get("x-amzn-errortype")`).
-- **`x-i6-error` / retryable:** dropped. Only the operation's description
+- **`x-amzn-errortype` and `Retry-After`:** now declared in the documents
+  (per-status `enum`; the 429's `Retry-After` required), but progenitor
+  0.17.1 does not generate response headers: regenerating changed only doc
+  comments. Both examples read them from `ResponseValue::headers()`
+  (`response.headers().get("x-amzn-errortype")`, `get("retry-after")` →
+  `"1"`), and the client never retries.
+- **Merge step still needed:** re-checked without it on the new documents,
+  progenitor still panics with `assertion failed: response_types.len() <= 1`.
+- **`x-i6-error` / retryable (and the new `retry_after`):** dropped. Only the operation's description
   (copied into the method's doc comment) mentions `QuotaExceeded (429, retryable)`.
   `QuotaExceeded { code, message, retry_after_ms: i64 }`.
 - **`style` enum:** `pub enum EchoStyle { Plain, Shout, Whisper }` with

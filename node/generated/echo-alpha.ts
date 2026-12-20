@@ -18,7 +18,7 @@ export interface paths {
          * @description Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).
          *
          *     Errors, checked in this order:
-         *     - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000.
+         *     - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).
          *     - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
          *     - `OutputTooLarge` (422): the output would be longer than 100000 characters (`requested_chars` = characters of the styled message times `repeat`).
          */
@@ -152,7 +152,8 @@ export interface components {
             message: string;
             /**
              * Format: int64
-             * @description Milliseconds to wait before retrying (1000).
+             * @description Milliseconds to wait before retrying (1000); also sent as the
+             *     `Retry-After` header, in whole seconds rounded up.
              */
             retry_after_ms: number;
         };
@@ -299,6 +300,8 @@ export interface operations {
             /** @description Error: BadRequest | ValidationError */
             400: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "BadRequest" | "ValidationError";
                     [name: string]: unknown;
                 };
                 content: {
@@ -308,6 +311,8 @@ export interface operations {
             /** @description Error: NotFound */
             404: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "NotFound";
                     [name: string]: unknown;
                 };
                 content: {
@@ -317,6 +322,8 @@ export interface operations {
             /** @description Error: PayloadTooLarge */
             413: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "PayloadTooLarge";
                     [name: string]: unknown;
                 };
                 content: {
@@ -326,6 +333,8 @@ export interface operations {
             /** @description Error: UnsupportedMediaType */
             415: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "UnsupportedMediaType";
                     [name: string]: unknown;
                 };
                 content: {
@@ -335,6 +344,8 @@ export interface operations {
             /** @description Error: ForbiddenWord | OutputTooLarge */
             422: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "ForbiddenWord" | "OutputTooLarge";
                     [name: string]: unknown;
                 };
                 content: {
@@ -344,6 +355,10 @@ export interface operations {
             /** @description Error: QuotaExceeded */
             429: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "QuotaExceeded";
+                    /** @description Seconds to wait before retrying (RFC 9110 delay-seconds, at least 1). Sent with: QuotaExceeded. */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -353,6 +368,8 @@ export interface operations {
             /** @description Error: InternalError */
             500: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "InternalError";
                     [name: string]: unknown;
                 };
                 content: {
@@ -362,6 +379,8 @@ export interface operations {
             /** @description Error: BadGateway */
             502: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "BadGateway";
                     [name: string]: unknown;
                 };
                 content: {
@@ -371,6 +390,10 @@ export interface operations {
             /** @description Error: ServiceUnavailable */
             503: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "ServiceUnavailable";
+                    /** @description Seconds to wait before retrying (RFC 9110 delay-seconds, at least 1). May be sent with: ServiceUnavailable. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -380,6 +403,8 @@ export interface operations {
             /** @description Error: GatewayTimeout */
             504: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "GatewayTimeout";
                     [name: string]: unknown;
                 };
                 content: {
@@ -389,6 +414,8 @@ export interface operations {
             /** @description Error: the i6 error body `{"code","message"}` */
             "4XX": {
                 headers: {
+                    /** @description The error type name, when the error is typed; equals the body's `code`. */
+                    "x-amzn-errortype"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -398,6 +425,8 @@ export interface operations {
             /** @description Error: the i6 error body `{"code","message"}` */
             "5XX": {
                 headers: {
+                    /** @description The error type name, when the error is typed; equals the body's `code`. */
+                    "x-amzn-errortype"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -427,6 +456,8 @@ export interface operations {
             /** @description Error: NotFound */
             404: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "NotFound";
                     [name: string]: unknown;
                 };
                 content: {
@@ -436,6 +467,8 @@ export interface operations {
             /** @description Error: InternalError */
             500: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "InternalError";
                     [name: string]: unknown;
                 };
                 content: {
@@ -445,6 +478,8 @@ export interface operations {
             /** @description Error: BadGateway */
             502: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "BadGateway";
                     [name: string]: unknown;
                 };
                 content: {
@@ -454,6 +489,10 @@ export interface operations {
             /** @description Error: ServiceUnavailable */
             503: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "ServiceUnavailable";
+                    /** @description Seconds to wait before retrying (RFC 9110 delay-seconds, at least 1). May be sent with: ServiceUnavailable. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -463,6 +502,8 @@ export interface operations {
             /** @description Error: GatewayTimeout */
             504: {
                 headers: {
+                    /** @description The error type name; equals the body's `code`. */
+                    "x-amzn-errortype": "GatewayTimeout";
                     [name: string]: unknown;
                 };
                 content: {
@@ -472,6 +513,8 @@ export interface operations {
             /** @description Error: the i6 error body `{"code","message"}` */
             "4XX": {
                 headers: {
+                    /** @description The error type name, when the error is typed; equals the body's `code`. */
+                    "x-amzn-errortype"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -481,6 +524,8 @@ export interface operations {
             /** @description Error: the i6 error body `{"code","message"}` */
             "5XX": {
                 headers: {
+                    /** @description The error type name, when the error is typed; equals the body's `code`. */
+                    "x-amzn-errortype"?: string;
                     [name: string]: unknown;
                 };
                 content: {

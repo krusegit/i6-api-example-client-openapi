@@ -102,7 +102,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     match alpha.echo(&request).await {
         Err(echo_alpha::Error::ErrorResponse(response)) => {
-            // The header is not in the document; read it off the response.
+            // Declared in the document (an enum per status), but progenitor
+            // ignores response headers: read it off the response.
             let errortype = response.headers().get("x-amzn-errortype").cloned();
             println!(
                 "status: {}\nx-amzn-errortype: {errortype:?}",
@@ -130,9 +131,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     match alpha.echo(&request).await {
         Err(echo_alpha::Error::ErrorResponse(response)) => {
-            println!("status: {}", response.status());
+            // Neither `x-i6-error: {retryable: true}` nor the declared
+            // `Retry-After` header is carried into the client; it never retries.
+            let retry_after = response.headers().get("retry-after").cloned();
+            println!(
+                "status: {}\nRetry-After: {retry_after:?}",
+                response.status()
+            );
+            assert_eq!(retry_after.unwrap().to_str()?, "1");
             match response.into_inner() {
-                // `x-i6-error: {retryable: true}` is not carried into the client.
                 EchoError::QuotaExceeded(error) => {
                     println!(
                         "code: {}\nretry_after_ms: {}",

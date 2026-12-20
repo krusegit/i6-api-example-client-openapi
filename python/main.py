@@ -77,7 +77,8 @@ def expect[T](reply: Reply, status: int, kind: type[T]) -> T:
         got = f"HTTP {reply.status_code.value} {parsed!r}"
         fail(f"expected HTTP {status} {kind.__name__}, got {got}")
     print(f"HTTP {status} -> {kind.__name__}")
-    # Errors also name their type in a header, which the documents don't declare.
+    # Errors also name their type in a header. The documents declare it (an enum
+    # per status), but the generator ignores response headers: raw strings only.
     if error_type := reply.headers.get("x-amzn-errortype"):
         print(f"x-amzn-errortype: {error_type}")
     return parsed
@@ -156,9 +157,12 @@ def run(base: str) -> None:
         request = EchoRequest(message="trigger:quota")
         reply = echo.sync_detailed(client=alpha, body=request)
         quota = expect(reply, 429, QuotaExceeded)
-        # The documents mark it `x-i6-error: {retryable: true}`; the client ignores that.
+        # `retryable` and the declared `Retry-After` header are ignored: no retry.
+        retry_after = reply.headers.get("retry-after")
         print(f"code: {quota.code}, retry_after_ms: {quota.retry_after_ms}")
+        print(f"Retry-After: {retry_after}")
         check(quota.retry_after_ms == 1000, "retry_after_ms")
+        check(retry_after == "1", "Retry-After")
 
         print("\n== error: ValidationError")
         # repeat is 1..100 in the document; the model doesn't check ranges.

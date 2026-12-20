@@ -18,7 +18,8 @@ class QuotaExceeded:
         Attributes:
             code (QuotaExceededCode):
             message (str): Human-readable message.
-            retry_after_ms (int): Milliseconds to wait before retrying (1000).
+            retry_after_ms (int): Milliseconds to wait before retrying (1000); also sent as the
+                `Retry-After` header, in whole seconds rounded up.
     """
 
     code: QuotaExceededCode

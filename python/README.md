@@ -90,7 +90,7 @@ The base URL comes from the first argument, then `I6_BASE_URL`, then
 traceback) on any unexpected answer or when the platform can't be reached, and
 2 on bad arguments (`-h` prints usage). Base URLs are always set explicitly to
 `<base>/echo-alpha` and `<base>/echo-beta`: the documents' `servers` entry
-(`https://localhost:38444/<api>`) is where the snapshot was fetched, and the
+(`https://localhost:8443/<api>`, the `Host` the snapshot was fetched with), and the
 generated `Client` ignores it anyway.
 
 **Trusting a private CA.** There is no TLS code in `main.py`. `httpx2`
@@ -133,10 +133,12 @@ uv run ruff check . ../../python    # lint the tooling and main.py
 ```
 
 `fetch_spec.py` uses a default `httpx2.Client` (`--proxy` defaults to
-`$I6_BASE_URL`, then `https://localhost:8443`) and writes each document with
-`json.dumps(doc, indent=2, ensure_ascii=False)` plus a newline, keys as
-served; over HTTPS from `localhost:38444` it reproduces the committed
-snapshots byte for byte. `generate.py` runs the generator with
+`$I6_BASE_URL`, then `https://localhost:8443`) with the header
+`Host: localhost:8443` (`--authority` to change it), so the proxy writes
+`servers` as `https://localhost:8443/<api>` from any port, and writes each
+document with `json.dumps(doc, indent=2, ensure_ascii=False)` plus a
+newline, keys as served; over HTTPS it reproduces the committed snapshots
+byte for byte. `generate.py` runs the generator with
 `--fail-on-warning` into a freshly deleted output directory, drops tool caches
 and normalises line endings; two runs give identical output.
 
@@ -191,10 +193,15 @@ Generation passes with `--fail-on-warning` and no output beyond
 - **`raise_on_unexpected_status`.** Only reachable for statuses outside 200
   and 4xx/5xx (e.g. 3xx), since `4XX`/`5XX` map to `ApiError`. A non-JSON body
   raises `JSONDecodeError` (a `ValueError`) inside the generated call.
-- **`x-amzn-errortype`.** Not declared in the documents, so not modelled; it
-  is still reachable on `Response.headers` (`main.py` prints it).
-- **Retryable (`x-i6-error: {retryable: true}`).** Ignored by the generator;
-  only the docstring text "retryable" in the operation description survives.
+- **`x-amzn-errortype` and `Retry-After`.** Now declared in the documents
+  (per-status `enum`; the 429's `Retry-After` required, integer ≥ 1), but
+  openapi-python-client does not generate response headers: regenerating
+  changed only docstrings. Both are reachable on `Response.headers`
+  (`main.py` prints the first for every error and checks `Retry-After == "1"`
+  on the 429).
+- **Retryable (`x-i6-error: {retryable, retry_after}`).** Ignored by the
+  generator, and the client never retries; only the docstring text in the
+  operation description survives.
 - **Unsigned ranges.** `int64` + `minimum: 0` (+ `maximum: 4294967295`) are
   plain `int`; no range checks: `EchoRequest(message="x", repeat=101)` is sent
   and the server answers 400 `ValidationError`.

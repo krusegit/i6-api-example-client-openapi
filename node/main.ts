@@ -78,12 +78,17 @@ async function main(args: string[]): Promise<number> {
     console.log(`word: ${forbidden.word}`);
     expect("word", forbidden.word, "secret");
 
-    section("error: QuotaExceeded"); // `retryable` (x-i6-error) is not in the generated types
+    // `retryable` (x-i6-error) is not in the generated types, and openapi-fetch never retries.
+    section("error: QuotaExceeded");
     const quotaRequest: echoAlpha.EchoRequest = { message: "trigger:quota" };
-    const quota = failed(await alpha.POST("/echo", { body: quotaRequest }), 429);
+    const quotaResult = await alpha.POST("/echo", { body: quotaRequest });
+    const quota = failed(quotaResult, 429);
     if (quota.code !== "QuotaExceeded" || !("retry_after_ms" in quota)) throw unexpected(quota);
-    console.log(`retry_after_ms: ${quota.retry_after_ms}`);
+    // Declared as `"Retry-After": number` for the 429, but read from the plain `Response` as text.
+    const retryAfter = quotaResult.response.headers.get("retry-after");
+    console.log(`retry_after_ms: ${quota.retry_after_ms}\nRetry-After: ${retryAfter}`);
     expect("retry_after_ms", quota.retry_after_ms, 1000);
+    expect("Retry-After", retryAfter, "1");
 
     section("error: ValidationError"); // repeat 101 type-checks: `maximum: 100` is not in the types
     const tooManyRepeats: echoAlpha.EchoRequest = { message: "hello i6 ", repeat: 101 };
@@ -134,8 +139,10 @@ function failed<E extends { code: string; message: string }>(
 ): E {
   const { data, error, response } = result;
   if (error === undefined) throw new Error(`expected HTTP ${status}, got ${response.status} ${JSON.stringify(data)}`);
-  // The error type is also sent as the `x-amzn-errortype` response header. The
-  // documents do not declare it, so it is only on the plain `Response`.
+  // The error type is also sent as the `x-amzn-errortype` header. openapi-typescript
+  // types it per status (`"ForbiddenWord" | "OutputTooLarge"` in
+  // `operations["echo"]["responses"][422]["headers"]`), but openapi-fetch hands
+  // back the plain `Response`, so `get` returns `string | null`.
   const errorType = response.headers.get("x-amzn-errortype");
   console.log(`HTTP ${response.status}\nx-amzn-errortype: ${errorType}\ncode: ${error.code}\nmessage: ${error.message}`);
   expect("HTTP status", response.status, status);

@@ -11,15 +11,18 @@ dotnet run --project Generate
 ```
 
 - **FetchSpec** sends `GET <proxy>/<name>/openapi.json` for `echo-alpha` and `echo-beta` with a
-  plain default `HttpClient` (no HTTP-version or TLS settings).
+  plain default `HttpClient` (no HTTP-version or TLS settings) and `Host: localhost:8443`
+  (`--authority HOST:PORT` to change it; `HttpRequestMessage.Headers.Host`, also the HTTP/2
+  `:authority`).
   It writes `../../openapi/<name>.openapi.json` in the repository's canonical layout: 2-space
   indent, member order as served, non-ASCII unescaped, LF line endings and one trailing newline.
   This is `json.dumps(obj, indent=2, ensure_ascii=False) + "\n"`, byte-identical to what the other
   languages write.
   - `--proxy` defaults to `$I6_BASE_URL`, or `https://localhost:8443`.
   - A private CA is trusted the standard way: `SSL_CERT_FILE=/path/ca.pem` (Linux, macOS).
-  - The host and port you fetch from end up in each document's `servers` URL; the committed
-    snapshots were fetched from `https://localhost:38444`, and refetching from there gives no diff.
+  - The proxy builds each document's `servers` URL from that `Host`, so the snapshots say
+    `https://localhost:8443/<name>` from any local port (scheme from the connection: fetch over
+    `https://`). Refetching gives no diff.
   - Kiota can also fetch by URL itself: `dotnet tool run kiota generate -d https://localhost:38444/echo-alpha/openapi.json …`
     works over https with `SSL_CERT_FILE` and produces the same code (only `kiota-lock.json`'s
     `descriptionLocation` differs). Without the CA it fails with
@@ -38,7 +41,7 @@ dotnet run --project Generate
 
   Running it twice gives no diff. Kiota writes its warnings (unsupported oneOf error bodies,
   the discriminator-less `Transform` union) to `Generated/<Api>/.kiota.log`; that file is
-  generator output and is committed with the rest.
+  ignored by git (`.gitignore`).
   - Paths are passed relative and with forward slashes, so `kiota-lock.json` records the same
     paths on every OS.
   - Kiota's update check, tutorial hints and telemetry are turned off

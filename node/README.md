@@ -38,7 +38,7 @@ scenarios, each under a `== <title>` header and checked, then small helpers:
 | `echo (style: shout)` | `style: "shout"` | `HELLO I6HELLO I6`, `style` `shout` |
 | `transform` | `case` title, `replace` World→There, `reverse`, `truncate` 5 | result `erehT`, the 4 applied steps (index, kind, step, output), `stats` |
 | `error: ForbiddenWord` | `top secret plan` | 422, `word` `secret` |
-| `error: QuotaExceeded` | `trigger:quota` | 429, `retry_after_ms` 1000 |
+| `error: QuotaExceeded` | `trigger:quota` | 429, `retry_after_ms` 1000, `Retry-After` header `1` |
 | `error: ValidationError` | `repeat: 101` | 400, `field` `repeat`, `reason` |
 | `error: TooManySteps` | 17 `reverse` steps | 400, `max` 16 |
 | `error: EmptyPattern` | `replace` with `from: ""` | 422, `step_index` 0 |
@@ -59,8 +59,8 @@ scenarios, each under a `== <title>` header and checked, then small helpers:
    `node main.ts https://localhost:8443`.
 
 The base URL of each client is always set explicitly to `<base>/<api>`. The
-documents' `servers` entry (`https://localhost:38444/echo-alpha`, from the
-host the snapshot was fetched from) is never used; neither openapi-typescript
+documents' `servers` entry (`https://localhost:8443/echo-alpha`, from the
+`Host` the snapshot was fetched with) is never used; neither openapi-typescript
 nor openapi-fetch reads it anyway.
 
 ## Commands
@@ -187,12 +187,20 @@ without `skipLibCheck`.
      `main.ts` checks `code` and then the variant's own field
      (`"word" in error`), which narrows to `ForbiddenWord` without a cast.
      For `EmptyPattern` both are needed: `ResultTooLarge` has `step_index` too.
-5. **Not in the types:** the `x-amzn-errortype` header (the documents do not
-   declare it; every response has only `headers: { [name: string]: unknown }`),
-   so `main.ts` reads it from the plain `Response` and checks it equals
-   `code`; and `x-i6-error` (`retryable: true` on `QuotaExceeded`), which
-   openapi-typescript drops. Retryability is only in the operation's
-   description text ("`QuotaExceeded` (429, retryable)").
+5. **Response headers: typed, but not where you read them** (changed in
+   this round). The documents now declare `x-amzn-errortype` per status and
+   `Retry-After`, and openapi-typescript emits them:
+   `422: { headers: { "x-amzn-errortype": "ForbiddenWord" | "OutputTooLarge"; [name: string]: unknown } }`,
+   `429: { headers: { "x-amzn-errortype": "QuotaExceeded"; "Retry-After": number; … } }`,
+   `503: { … "Retry-After"?: number }`, `4XX`/`5XX`: `"x-amzn-errortype"?: string`.
+   openapi-fetch 0.17.0 does not use them: its result is
+   `{ data, error, response: Response }`, so `response.headers.get(...)`
+   stays `string | null` (and `Retry-After` arrives as the string `"1"`, not
+   a `number`). Typing the value as the enum would need a cast, so
+   `main.ts` still reads both headers from the plain `Response` and checks
+   them (`x-amzn-errortype` equals `code`, `Retry-After` is `"1"`).
+   `x-i6-error` (`retryable`, `retry_after`) is dropped; openapi-fetch never
+   retries. Retryability is only in the operation's description text.
 6. **Defaults.** openapi-typescript 7 defaults to `defaultNonNullable: true`,
    which also makes request properties with a `default` required. Without
    `--default-non-nullable false`, `main.ts` fails with

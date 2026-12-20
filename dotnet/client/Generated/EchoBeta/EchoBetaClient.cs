@@ -51,7 +51,7 @@ namespace I6Example.Client.EchoBeta
             ApiClientBuilder.RegisterDefaultDeserializer<FormParseNodeFactory>();
             if (string.IsNullOrEmpty(RequestAdapter.BaseUrl))
             {
-                RequestAdapter.BaseUrl = "https://localhost:38444/echo-beta";
+                RequestAdapter.BaseUrl = "https://localhost:8443/echo-beta";
             }
             PathParameters.TryAdd("baseurl", RequestAdapter.BaseUrl);
         }

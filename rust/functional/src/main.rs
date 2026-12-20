@@ -113,7 +113,7 @@ fn scenarios() -> Result<[Scenario; 8], String> {
         ("error: ForbiddenWord", echo("top secret plan", 1, Plain)?,
             &["status: 422", "x-amzn-errortype: ForbiddenWord", "word: secret"]),
         ("error: QuotaExceeded", echo("trigger:quota", 1, Plain)?,
-            &["status: 429", "retry_after_ms: 1000"]),
+            &["status: 429", "retry-after: 1", "retry_after_ms: 1000"]),
         ("error: ValidationError", echo("hello i6 ", 101, Plain)?,
             &["status: 400", "field: repeat"]),
         ("error: TooManySteps", transform("hello world", vec![reverse; 17])?,
@@ -169,12 +169,15 @@ fn observe<T, E: Debug>(
         Ok(response) => Ok(answer(&response)),
         // Every error status of an operation decodes into one generated enum.
         Err(Error::ErrorResponse(response)) => {
-            // Sent with every error, but not declared in the documents.
-            let header = response.headers().get("x-amzn-errortype");
-            let errortype = header.and_then(|value| value.to_str().ok()).unwrap_or("-");
+            // Declared in the documents, but progenitor ignores response headers
+            // (and never retries): read untyped, each line only when sent.
+            let headers = ["x-amzn-errortype", "retry-after"].map(|name| {
+                let value = response.headers().get(name).and_then(|v| v.to_str().ok());
+                value.map(|value| line(name, value))
+            });
             let status = line("status", response.status().as_u16());
-            let head = [status, line("x-amzn-errortype", errortype)];
-            Ok(head.into_iter().chain(error(&response)).collect())
+            let head = std::iter::once(status).chain(headers.into_iter().flatten());
+            Ok(head.chain(error(&response)).collect())
         }
         Err(other) => Err(describe(&other)),
     }

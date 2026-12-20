@@ -40,9 +40,10 @@ Each scenario prints under a `== <title>` header and is checked:
 2. `== echo (style: shout)`: `Style = EchoStyle.Shout`.
 3. `== transform`: four `Transform` union steps (case title, replace, reverse, truncate 5); prints
    the result `erehT`, each applied step (index, `StepKind`, output) and the `stats` map.
-4. `== error: ForbiddenWord`: 422, prints status, code, the undeclared `x-amzn-errortype` header,
+4. `== error: ForbiddenWord`: 422, prints status, code, the `x-amzn-errortype` header (raw),
    message and `word`.
-5. `== error: QuotaExceeded`: 429, `catch (QuotaExceeded e)`, `e.RetryAfterMs == 1000`.
+5. `== error: QuotaExceeded`: 429, `catch (QuotaExceeded e)`, `e.RetryAfterMs == 1000`, raw
+   `Retry-After` header `1`.
 6. `== error: ValidationError`: `Repeat = 101`, 400, `field` and `reason`.
 7. `== error: TooManySteps`: 17 steps, 400, `max == 16`.
 8. `== error: EmptyPattern`: `replace` with empty `from`, 422, `step_index == 0`.
@@ -66,8 +67,8 @@ serializers). To keep everything in one project instead, copy `client/Generated/
 `dotnet add package Microsoft.Kiota.Bundle --version 2.2.0`.
 
 **Always set the base URL.** Each document's `servers` entry is absolute
-(`https://localhost:38444/echo-alpha`, the address the snapshot was fetched from), and Kiota bakes
-it in: `if (string.IsNullOrEmpty(RequestAdapter.BaseUrl)) RequestAdapter.BaseUrl = "https://localhost:38444/echo-alpha";`.
+(`https://localhost:8443/echo-alpha`: the fetch tools send `Host: localhost:8443`), and Kiota bakes
+it in: `if (string.IsNullOrEmpty(RequestAdapter.BaseUrl)) RequestAdapter.BaseUrl = "https://localhost:8443/echo-alpha";`.
 The example sets `BaseUrl` to `<base>/<api>` on each adapter, so that value is never used.
 
 ## Commands
@@ -90,7 +91,7 @@ HTTP 422 EmptyPattern: step 0: `replace.from` must not be empty (step_index: 0)
 all checks passed against https://localhost:38444
 ```
 
-Platform down: `error: cannot reach the i6 proxy at https://localhost:9 (Connection refused (localhost:9): Connection refused)`, exit 1.
+Platform down: `error: cannot reach the i6 proxy at https://localhost:38459 (Connection refused (localhost:38459): Connection refused)`, exit 1.
 Without `SSL_CERT_FILE`: `error: cannot reach the i6 proxy at https://localhost:38444 (The SSL connection could not be established, see inner exception.: The remote certificate is invalid because of errors in the certificate chain: PartialChain)`.
 
 ## Layout
@@ -152,15 +153,21 @@ Warning: KiotaBuilder Could not create error type for 422 in transform
    `(await ParseNodeFactoryRegistry.DefaultInstance.GetRootParseNodeAsync("application/json", option.ResponseBody)).GetChildNode("word")?.GetStringValue()`.
    Untyped, but no hand-written model or request.
 5. **The 429 typed error is lost under Kiota's default retry.** `KiotaClientFactory` installs
-   `RetryHandler`, which retries 429/503/504 three times (about 21 s here; the server sends no
-   `Retry-After`) and then throws `AggregateException: Too many retries performed. More than 3 retries encountered…`
-   wrapping plain `ApiException`s, not `QuotaExceeded`. The example opts out per request with
-   `new RetryHandlerOption { MaxRetry = 0 }` to get the typed error.
+   `RetryHandler`, which retries 429/503/504 three times. *Changed:* the server now sends
+   `Retry-After: 1` and the handler waits exactly that, so the call takes about 3.5 s (4 requests
+   1 s apart in the proxy log) instead of about 21 s (3 + 6 + 12 s of exponential back-off).
+   *Unchanged:* it then throws `AggregateException: Too many retries performed. More than 3 retries encountered…`
+   wrapping plain `ApiException`s, not `QuotaExceeded`. The demo trigger never succeeds, so the
+   example still opts out per request with `new RetryHandlerOption { MaxRetry = 0 }` to get the
+   typed error.
 6. **`x-i6-error` (retryable) is ignored.** It appears nowhere in the generated code; the only
    trace is the operation description text.
-7. **`x-amzn-errortype` is not declared** in either document (no response `headers`), so there is no
-   typed accessor. Kiota still keeps all response headers on the exception:
-   `error.ResponseHeaders.TryGetValue("x-amzn-errortype", out var types)` → `ForbiddenWord`.
+7. **`x-amzn-errortype` and `Retry-After` are declared but not modeled.** The documents now declare
+   both response headers (`x-amzn-errortype` as a per-status `enum`), but Kiota's C# output has no
+   response-header models: regenerating changed only comments, `kiota-lock.json` and the base URL.
+   Kiota keeps all response headers on the exception (case-insensitive):
+   `error.ResponseHeaders.TryGetValue("x-amzn-errortype", out var types)` → `ForbiddenWord`,
+   `"Retry-After"` → `1`.
 8. **Transform union (oneOf, no discriminator, externally tagged): writes fine, reads empty.**
    `Transform : IComposedTypeWrapper` has `TransformMember1..4` (reverse, case, replace, truncate),
    each a one-property class. Setting one member serializes correctly:
@@ -176,7 +183,7 @@ Warning: KiotaBuilder Could not create error type for 422 in transform
     `long?` (`RetryAfterMs`, `StepIndex`, `MaxChars`, `Repeated`); `repeat` (`int32`, 1..100) is
     `int?`. `minimum`, `maximum` and `x-i6-format` are not checked or documented, so
     `Repeat = 101` is sent and the server answers 400.
-11. **Base URL baked in** (see above); the snapshot's `https://localhost:38444` is in the client.
+11. **Base URL baked in** (see above); the snapshot's `https://localhost:8443` is in the client.
 12. **Cosmetics.** Classes are stamped `[GeneratedCode("Kiota", "1.0.0")]` although 1.40.0 made
     them; every file has `#pragma warning disable CS0618` and `#if NETSTANDARD2_1_OR_GREATER ||
     NETCOREAPP3_1_OR_GREATER` nullable blocks.

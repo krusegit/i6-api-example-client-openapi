@@ -45,7 +45,7 @@ namespace I6Example.Client.EchoAlpha
             ApiClientBuilder.RegisterDefaultDeserializer<FormParseNodeFactory>();
             if (string.IsNullOrEmpty(RequestAdapter.BaseUrl))
             {
-                RequestAdapter.BaseUrl = "https://localhost:38444/echo-alpha";
+                RequestAdapter.BaseUrl = "https://localhost:8443/echo-alpha";
             }
             PathParameters.TryAdd("baseurl", RequestAdapter.BaseUrl);
         }

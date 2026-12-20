@@ -15,9 +15,12 @@ npm test                                               # pretty-json tests (no n
 
 The proxy's dev certificate is trusted the standard Node way, with no TLS code:
 `NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npm run fetch-spec -- --proxy https://localhost:38444`.
-Fetch over `https://`: each document's `servers` URL is derived from the
-request's scheme and host, so a fetch from `http://127.0.0.1:38444` changes
-that line of the snapshots.
+Each document's `servers` URL is derived from the request's scheme and
+`Host`. `fetch-spec` sends `Host: localhost:8443` (`--authority HOST:PORT` to
+change it), so the snapshots say `https://localhost:8443/<api>` whatever port
+the proxy listens on. It uses `node:https`/`node:http` `get` rather than the
+global `fetch`, because undici's `fetch` silently drops a `host` header. Fetch
+over `https://`: a fetch over `http://` gives `http://localhost:8443/<api>`.
 
 openapi-typescript can also load a document by URL with the same trust:
 `NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npx openapi-typescript https://localhost:38444/echo-alpha/openapi.json ...`
@@ -28,7 +31,7 @@ the generated code reviewable and reproducible without a running proxy.
 
 | File | Contents |
 | --- | --- |
-| `fetch-spec.ts` | GETs `<proxy>/<api>/openapi.json` for `echo-alpha` and `echo-beta` with Node's built-in `fetch` and writes the snapshots. `--proxy`, else `I6_BASE_URL`, else `https://localhost:8443`. |
+| `fetch-spec.ts` | GETs `<proxy>/<api>/openapi.json` for `echo-alpha` and `echo-beta` with Node's built-in `node:https`/`node:http` and `Host: <authority>`, and writes the snapshots. `--proxy`, else `I6_BASE_URL`, else `https://localhost:8443`; `--authority`, else `localhost:8443`. |
 | `pretty-json.ts` | Re-indents the served JSON |
 | `pretty-json.test.ts` | Its tests |
 

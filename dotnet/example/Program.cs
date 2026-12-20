@@ -113,19 +113,22 @@ try
     var forbidden = await Expect<AlphaError>(() =>
         alpha.Echo.PostAsync(new EchoRequest { Message = "top secret plan" }, c => c.Options.Add(forbiddenBody)));
     var word = (await ErrorBody(forbiddenBody)).GetChildNode("word")?.GetStringValue();
-    // The x-amzn-errortype header is not in the document, but Kiota keeps every response header.
-    var errorType = forbidden.ResponseHeaders.TryGetValue("x-amzn-errortype", out var types) ? types.FirstOrDefault() : null;
+    // The document declares x-amzn-errortype (an enum per status), but Kiota does not model
+    // response headers: it is a raw string in ResponseHeaders, like every other header.
+    var errorType = ResponseHeader(forbidden, "x-amzn-errortype");
     Console.WriteLine($"HTTP {forbidden.ResponseStatusCode} {forbidden.Code} (x-amzn-errortype {errorType}): {forbidden.Message} (word: {word})");
     Check(forbidden is { ResponseStatusCode: 422, Code: "ForbiddenWord" } && word == "secret", "expected 422 ForbiddenWord with word 'secret'");
 
     Header("error: QuotaExceeded");
     // 429 has its own class with a typed RetryAfterMs. Kiota's default RetryHandler retries 429,
-    // 503 and 504 by itself (3 times, ~21 s here) and then throws an AggregateException of plain
-    // ApiExceptions, losing the typed error. Turn it off to handle the retry yourself.
+    // 503 and 504 by itself, waiting the Retry-After seconds (3 retries 1 s apart here), and then
+    // throws an AggregateException of plain ApiExceptions, losing the typed error. This trigger
+    // never succeeds, so turn the retries off to get the QuotaExceeded.
     var quota = await Expect<QuotaExceeded>(() =>
         alpha.Echo.PostAsync(new EchoRequest { Message = "trigger:quota" }, c => c.Options.Add(new RetryHandlerOption { MaxRetry = 0 })));
-    Console.WriteLine($"HTTP {quota.ResponseStatusCode} {quota.Code}: {quota.Message} (retry_after_ms: {quota.RetryAfterMs})");
-    Check(quota is { ResponseStatusCode: 429, RetryAfterMs: 1000 }, "expected 429 QuotaExceeded with retry_after_ms 1000");
+    var retryAfter = ResponseHeader(quota, "Retry-After");
+    Console.WriteLine($"HTTP {quota.ResponseStatusCode} {quota.Code}: {quota.Message} (retry_after_ms: {quota.RetryAfterMs}, Retry-After: {retryAfter})");
+    Check(quota is { ResponseStatusCode: 429, RetryAfterMs: 1000 } && retryAfter == "1", "expected 429 QuotaExceeded, retry_after_ms 1000, Retry-After 1");
 
     Header("error: ValidationError");
     var invalidBody = new BodyInspectionHandlerOption { InspectResponseBody = true };
@@ -206,6 +209,10 @@ static async Task<T> Expect<T>(Func<Task> call)
 
     throw new InvalidDataException($"the call succeeded, expected {typeof(T).Name}");
 }
+
+// One response header of an API error (Kiota keeps them all, matched case-insensitively), or null.
+static string? ResponseHeader(ApiException e, string name) =>
+    e.ResponseHeaders.TryGetValue(name, out var values) ? values.FirstOrDefault() : null;
 
 // Parses the error body that BodyInspectionHandlerOption captured, with Kiota's JSON parse node.
 static async Task<IParseNode> ErrorBody(BodyInspectionHandlerOption captured)
