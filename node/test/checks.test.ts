@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkEcho, checkInfo, checkReverse } from "../src/checks.ts";
-import { describeErrorEnvelope } from "../src/error-envelope.ts";
 import type {
   EchoAlphaEchoResponse,
   EchoAlphaInfoResponse,
@@ -74,18 +73,5 @@ describe("checkReverse", () => {
   it("does not uppercase when the flag is omitted", () => {
     const lower = { ...reversed, reversed: "👋 olléh", tags: [] };
     assert.deepEqual(checkReverse({ text: "héllo 👋", tags: [] }, lower).failures, []);
-  });
-});
-
-describe("describeErrorEnvelope", () => {
-  it("decodes the platform error envelope", () => {
-    const body: unknown = JSON.parse('{"error":{"code":"bad_request","message":"no"}}');
-    assert.equal(describeErrorEnvelope(body), "bad_request: no");
-  });
-
-  it("returns undefined for anything else", () => {
-    for (const body of [undefined, null, "x", {}, { error: "x" }, { error: { code: 1, message: "m" } }]) {
-      assert.equal(describeErrorEnvelope(body), undefined);
-    }
   });
 });

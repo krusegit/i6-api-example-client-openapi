@@ -3,8 +3,8 @@ from typing import Any
 
 import httpx2
 
-from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.api_error import ApiError
 from ...models.echo_beta_reverse_request import EchoBetaReverseRequest
 from ...models.echo_beta_reverse_response import EchoBetaReverseResponse
 from ...types import Response
@@ -31,21 +31,20 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> EchoBetaReverseResponse | None:
+) -> ApiError | EchoBetaReverseResponse:
     if response.status_code == 200:
         response_200 = EchoBetaReverseResponse.from_dict(response.json())
 
         return response_200
 
-    if client.raise_on_unexpected_status:
-        raise errors.UnexpectedStatus(response.status_code, response.content)
-    else:
-        return None
+    response_default = ApiError.from_dict(response.json())
+
+    return response_default
 
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[EchoBetaReverseResponse]:
+) -> Response[ApiError | EchoBetaReverseResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -58,8 +57,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
     body: EchoBetaReverseRequest,
-) -> Response[EchoBetaReverseResponse]:
-    """
+) -> Response[ApiError | EchoBetaReverseResponse]:
+    """Reverse a text
+
+     Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are
+    echoed unchanged.
+
     Args:
         body (EchoBetaReverseRequest): Text to reverse.
 
@@ -68,7 +71,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EchoBetaReverseResponse]
+        Response[ApiError | EchoBetaReverseResponse]
     """
 
     kwargs = _get_kwargs(
@@ -86,8 +89,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
     body: EchoBetaReverseRequest,
-) -> EchoBetaReverseResponse | None:
-    """
+) -> ApiError | EchoBetaReverseResponse | None:
+    """Reverse a text
+
+     Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are
+    echoed unchanged.
+
     Args:
         body (EchoBetaReverseRequest): Text to reverse.
 
@@ -96,7 +103,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EchoBetaReverseResponse
+        ApiError | EchoBetaReverseResponse
     """
 
     return sync_detailed(
@@ -109,8 +116,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
     body: EchoBetaReverseRequest,
-) -> Response[EchoBetaReverseResponse]:
-    """
+) -> Response[ApiError | EchoBetaReverseResponse]:
+    """Reverse a text
+
+     Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are
+    echoed unchanged.
+
     Args:
         body (EchoBetaReverseRequest): Text to reverse.
 
@@ -119,7 +130,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EchoBetaReverseResponse]
+        Response[ApiError | EchoBetaReverseResponse]
     """
 
     kwargs = _get_kwargs(
@@ -135,8 +146,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
     body: EchoBetaReverseRequest,
-) -> EchoBetaReverseResponse | None:
-    """
+) -> ApiError | EchoBetaReverseResponse | None:
+    """Reverse a text
+
+     Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are
+    echoed unchanged.
+
     Args:
         body (EchoBetaReverseRequest): Text to reverse.
 
@@ -145,7 +160,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EchoBetaReverseResponse
+        ApiError | EchoBetaReverseResponse
     """
 
     return (

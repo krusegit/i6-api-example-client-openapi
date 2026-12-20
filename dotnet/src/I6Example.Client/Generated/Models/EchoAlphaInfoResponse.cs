@@ -5,13 +5,13 @@ using Microsoft.Kiota.Abstractions.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System;
-namespace I6Example.Client.Generated.Models.EchoAlpha
+namespace I6Example.Client.Generated.Models
 {
     /// <summary>
-    /// Echoed message.
+    /// Identity and uptime of the serving instance.
     /// </summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-    public partial class EchoResponse : IParsable
+    public partial class EchoAlphaInfoResponse : IParsable
     {
         /// <summary>Instance id of the serving process.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -21,33 +21,33 @@ namespace I6Example.Client.Generated.Models.EchoAlpha
 #else
         public string Instance { get; set; }
 #endif
-        /// <summary>The message repeated `repeated` times.</summary>
+        /// <summary>API name.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public string? Message { get; set; }
+        public string? Name { get; set; }
 #nullable restore
 #else
-        public string Message { get; set; }
+        public string Name { get; set; }
 #endif
-        /// <summary>Number of repetitions applied.</summary>
-        public int? Repeated { get; set; }
-        /// <summary>Name of the API that served the request.</summary>
+        /// <summary>Milliseconds since the instance started.</summary>
+        public long? UptimeMs { get; set; }
+        /// <summary>API version.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public string? ServedBy { get; set; }
+        public string? Version { get; set; }
 #nullable restore
 #else
-        public string ServedBy { get; set; }
+        public string Version { get; set; }
 #endif
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
-        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoAlpha.EchoResponse"/></returns>
+        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoAlphaInfoResponse"/></returns>
         /// <param name="parseNode">The parse node to use to read the discriminator value and create the object</param>
-        public static global::I6Example.Client.Generated.Models.EchoAlpha.EchoResponse CreateFromDiscriminatorValue(IParseNode parseNode)
+        public static global::I6Example.Client.Generated.Models.EchoAlphaInfoResponse CreateFromDiscriminatorValue(IParseNode parseNode)
         {
             if(ReferenceEquals(parseNode, null)) throw new ArgumentNullException(nameof(parseNode));
-            return new global::I6Example.Client.Generated.Models.EchoAlpha.EchoResponse();
+            return new global::I6Example.Client.Generated.Models.EchoAlphaInfoResponse();
         }
         /// <summary>
         /// The deserialization information for the current model
@@ -58,9 +58,9 @@ namespace I6Example.Client.Generated.Models.EchoAlpha
             return new Dictionary<string, Action<IParseNode>>
             {
                 { "instance", n => { Instance = n.GetStringValue(); } },
-                { "message", n => { Message = n.GetStringValue(); } },
-                { "repeated", n => { Repeated = n.GetIntValue(); } },
-                { "served_by", n => { ServedBy = n.GetStringValue(); } },
+                { "name", n => { Name = n.GetStringValue(); } },
+                { "uptime_ms", n => { UptimeMs = n.GetLongValue(); } },
+                { "version", n => { Version = n.GetStringValue(); } },
             };
         }
         /// <summary>
@@ -71,9 +71,9 @@ namespace I6Example.Client.Generated.Models.EchoAlpha
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
             writer.WriteStringValue("instance", Instance);
-            writer.WriteStringValue("message", Message);
-            writer.WriteIntValue("repeated", Repeated);
-            writer.WriteStringValue("served_by", ServedBy);
+            writer.WriteStringValue("name", Name);
+            writer.WriteLongValue("uptime_ms", UptimeMs);
+            writer.WriteStringValue("version", Version);
         }
     }
 }

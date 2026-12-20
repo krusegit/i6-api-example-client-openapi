@@ -15,14 +15,14 @@ class EchoBetaReverseRequest:
     """Text to reverse.
 
     Attributes:
-        text (str): Text to reverse (by Unicode scalar value).
-        tags (list[str]): Tags echoed back unchanged.
-        uppercase (bool | Unset): Uppercase the reversed text.
+        text (str): Text to reverse (by Unicode scalar value), at most 10000 characters.
+        tags (list[str]): Tags echoed back unchanged: at most 100, each at most 256 characters.
+        uppercase (bool | Unset): Uppercase the reversed text. Default: False.
     """
 
     text: str
     tags: list[str]
-    uppercase: bool | Unset = UNSET
+    uppercase: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
         text = self.text

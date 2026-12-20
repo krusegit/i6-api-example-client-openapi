@@ -5,7 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-mod error_body;
+mod api_error;
 mod proxy;
 mod report;
 mod scenario;

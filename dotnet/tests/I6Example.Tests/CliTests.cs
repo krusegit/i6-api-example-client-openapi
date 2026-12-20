@@ -1,4 +1,3 @@
-using System.Text;
 using I6Example.Cli;
 
 namespace I6Example.Tests;
@@ -32,25 +31,6 @@ public sealed class CliTests
 
     [Fact]
     public void HelpFlagIsRecognised() => Assert.True(CliOptions.Parse(["-h"], null).ShowHelp);
-
-    [Fact]
-    public void ErrorBodyReadsTheEnvelope()
-    {
-        var body = """{"error":{"code":"bad_request","message":"repeat must be between 1 and 100, got 0"}}"""u8.ToArray();
-        Assert.True(ErrorBody.TryParse(body, out var code, out var message));
-        Assert.Equal("bad_request", code);
-        Assert.Equal("repeat must be between 1 and 100, got 0", message);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("not json")]
-    [InlineData("[]")]
-    [InlineData("""{"error":"x"}""")]
-    [InlineData("""{"error":{"code":1,"message":"m"}}""")]
-    [InlineData("""{"message":"m"}""")]
-    public void ErrorBodyRejectsOtherShapes(string body) =>
-        Assert.False(ErrorBody.TryParse(Encoding.UTF8.GetBytes(body), out _, out _));
 
     [Fact]
     public void CheckLogCountsFailures()

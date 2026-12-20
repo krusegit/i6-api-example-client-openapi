@@ -4,15 +4,17 @@ All URIs are relative to *http://localhost*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
-[**echo_alpha_echo**](EchoAlphaApi.md#echo_alpha_echo) | **POST** /echo-alpha/echo | 
-[**echo_alpha_info**](EchoAlphaApi.md#echo_alpha_info) | **GET** /echo-alpha/info | 
+[**echo_alpha_echo**](EchoAlphaApi.md#echo_alpha_echo) | **POST** /echo-alpha/echo | Echo a message
+[**echo_alpha_info**](EchoAlphaApi.md#echo_alpha_info) | **GET** /echo-alpha/info | Identity and uptime of the serving instance
 
 
 
 ## echo_alpha_echo
 
 > models::EchoAlphaEchoResponse echo_alpha_echo(echo_alpha_echo_request)
+Echo a message
 
+Returns `message` concatenated `repeat` times (no separator).
 
 ### Parameters
 
@@ -23,7 +25,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::EchoAlphaEchoResponse**](echo-alpha.EchoResponse.md)
+[**models::EchoAlphaEchoResponse**](EchoAlphaEchoResponse.md)
 
 ### Authorization
 
@@ -40,7 +42,9 @@ No authorization required
 ## echo_alpha_info
 
 > models::EchoAlphaInfoResponse echo_alpha_info()
+Identity and uptime of the serving instance
 
+Reports the API name, version, instance id and uptime.
 
 ### Parameters
 
@@ -48,7 +52,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**models::EchoAlphaInfoResponse**](echo-alpha.InfoResponse.md)
+[**models::EchoAlphaInfoResponse**](EchoAlphaInfoResponse.md)
 
 ### Authorization
 

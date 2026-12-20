@@ -4,15 +4,17 @@ All URIs are relative to *http://localhost*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
-[**echo_beta_info**](EchoBetaApi.md#echo_beta_info) | **GET** /echo-beta/info | 
-[**echo_beta_reverse**](EchoBetaApi.md#echo_beta_reverse) | **POST** /echo-beta/reverse | 
+[**echo_beta_info**](EchoBetaApi.md#echo_beta_info) | **GET** /echo-beta/info | Identity and uptime of the serving instance
+[**echo_beta_reverse**](EchoBetaApi.md#echo_beta_reverse) | **POST** /echo-beta/reverse | Reverse a text
 
 
 
 ## echo_beta_info
 
 > models::EchoBetaInfoResponse echo_beta_info()
+Identity and uptime of the serving instance
 
+Reports the API name, version, instance id and uptime.
 
 ### Parameters
 
@@ -20,7 +22,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**models::EchoBetaInfoResponse**](echo-beta.InfoResponse.md)
+[**models::EchoBetaInfoResponse**](EchoBetaInfoResponse.md)
 
 ### Authorization
 
@@ -37,7 +39,9 @@ No authorization required
 ## echo_beta_reverse
 
 > models::EchoBetaReverseResponse echo_beta_reverse(echo_beta_reverse_request)
+Reverse a text
 
+Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.
 
 ### Parameters
 
@@ -48,7 +52,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::EchoBetaReverseResponse**](echo-beta.ReverseResponse.md)
+[**models::EchoBetaReverseResponse**](EchoBetaReverseResponse.md)
 
 ### Authorization
 

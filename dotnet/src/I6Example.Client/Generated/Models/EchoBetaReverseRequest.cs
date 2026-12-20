@@ -5,49 +5,48 @@ using Microsoft.Kiota.Abstractions.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System;
-namespace I6Example.Client.Generated.Models.EchoBeta
+namespace I6Example.Client.Generated.Models
 {
     /// <summary>
-    /// Identity and uptime of the serving instance.
+    /// Text to reverse.
     /// </summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-    public partial class InfoResponse : IParsable
+    public partial class EchoBetaReverseRequest : IParsable
     {
-        /// <summary>Instance id of the serving process.</summary>
+        /// <summary>Tags echoed back unchanged: at most 100, each at most 256 characters.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public string? Instance { get; set; }
+        public List<string>? Tags { get; set; }
 #nullable restore
 #else
-        public string Instance { get; set; }
+        public List<string> Tags { get; set; }
 #endif
-        /// <summary>API name.</summary>
+        /// <summary>Text to reverse (by Unicode scalar value), at most 10000 characters.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public string? Name { get; set; }
+        public string? Text { get; set; }
 #nullable restore
 #else
-        public string Name { get; set; }
+        public string Text { get; set; }
 #endif
-        /// <summary>Milliseconds since the instance started.</summary>
-        public long? UptimeMs { get; set; }
-        /// <summary>API version.</summary>
-#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
-#nullable enable
-        public string? Version { get; set; }
-#nullable restore
-#else
-        public string Version { get; set; }
-#endif
+        /// <summary>Uppercase the reversed text.</summary>
+        public bool? Uppercase { get; set; }
+        /// <summary>
+        /// Instantiates a new <see cref="global::I6Example.Client.Generated.Models.EchoBetaReverseRequest"/> and sets the default values.
+        /// </summary>
+        public EchoBetaReverseRequest()
+        {
+            Uppercase = false;
+        }
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
-        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBeta.InfoResponse"/></returns>
+        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBetaReverseRequest"/></returns>
         /// <param name="parseNode">The parse node to use to read the discriminator value and create the object</param>
-        public static global::I6Example.Client.Generated.Models.EchoBeta.InfoResponse CreateFromDiscriminatorValue(IParseNode parseNode)
+        public static global::I6Example.Client.Generated.Models.EchoBetaReverseRequest CreateFromDiscriminatorValue(IParseNode parseNode)
         {
             if(ReferenceEquals(parseNode, null)) throw new ArgumentNullException(nameof(parseNode));
-            return new global::I6Example.Client.Generated.Models.EchoBeta.InfoResponse();
+            return new global::I6Example.Client.Generated.Models.EchoBetaReverseRequest();
         }
         /// <summary>
         /// The deserialization information for the current model
@@ -57,10 +56,9 @@ namespace I6Example.Client.Generated.Models.EchoBeta
         {
             return new Dictionary<string, Action<IParseNode>>
             {
-                { "instance", n => { Instance = n.GetStringValue(); } },
-                { "name", n => { Name = n.GetStringValue(); } },
-                { "uptime_ms", n => { UptimeMs = n.GetLongValue(); } },
-                { "version", n => { Version = n.GetStringValue(); } },
+                { "tags", n => { Tags = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
+                { "text", n => { Text = n.GetStringValue(); } },
+                { "uppercase", n => { Uppercase = n.GetBoolValue(); } },
             };
         }
         /// <summary>
@@ -70,10 +68,9 @@ namespace I6Example.Client.Generated.Models.EchoBeta
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
-            writer.WriteStringValue("instance", Instance);
-            writer.WriteStringValue("name", Name);
-            writer.WriteLongValue("uptime_ms", UptimeMs);
-            writer.WriteStringValue("version", Version);
+            writer.WriteCollectionOfPrimitiveValues<string>("tags", Tags);
+            writer.WriteStringValue("text", Text);
+            writer.WriteBoolValue("uppercase", Uppercase);
         }
     }
 }

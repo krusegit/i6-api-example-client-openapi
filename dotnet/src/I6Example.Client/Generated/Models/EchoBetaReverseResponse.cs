@@ -5,13 +5,13 @@ using Microsoft.Kiota.Abstractions.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System;
-namespace I6Example.Client.Generated.Models.EchoBeta
+namespace I6Example.Client.Generated.Models
 {
     /// <summary>
     /// Reversed text.
     /// </summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-    public partial class ReverseResponse : IParsable
+    public partial class EchoBetaReverseResponse : IParsable
     {
         /// <summary>Number of Unicode scalar values in `text`.</summary>
         public long? CharCount { get; set; }
@@ -50,12 +50,12 @@ namespace I6Example.Client.Generated.Models.EchoBeta
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
-        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBeta.ReverseResponse"/></returns>
+        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBetaReverseResponse"/></returns>
         /// <param name="parseNode">The parse node to use to read the discriminator value and create the object</param>
-        public static global::I6Example.Client.Generated.Models.EchoBeta.ReverseResponse CreateFromDiscriminatorValue(IParseNode parseNode)
+        public static global::I6Example.Client.Generated.Models.EchoBetaReverseResponse CreateFromDiscriminatorValue(IParseNode parseNode)
         {
             if(ReferenceEquals(parseNode, null)) throw new ArgumentNullException(nameof(parseNode));
-            return new global::I6Example.Client.Generated.Models.EchoBeta.ReverseResponse();
+            return new global::I6Example.Client.Generated.Models.EchoBetaReverseResponse();
         }
         /// <summary>
         /// The deserialization information for the current model

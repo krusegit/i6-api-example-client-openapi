@@ -5,13 +5,13 @@ using Microsoft.Kiota.Abstractions.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System;
-namespace I6Example.Client.Generated.Models.EchoAlpha
+namespace I6Example.Client.Generated.Models
 {
     /// <summary>
     /// Identity and uptime of the serving instance.
     /// </summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-    public partial class InfoResponse : IParsable
+    public partial class EchoBetaInfoResponse : IParsable
     {
         /// <summary>Instance id of the serving process.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -42,12 +42,12 @@ namespace I6Example.Client.Generated.Models.EchoAlpha
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
-        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoAlpha.InfoResponse"/></returns>
+        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBetaInfoResponse"/></returns>
         /// <param name="parseNode">The parse node to use to read the discriminator value and create the object</param>
-        public static global::I6Example.Client.Generated.Models.EchoAlpha.InfoResponse CreateFromDiscriminatorValue(IParseNode parseNode)
+        public static global::I6Example.Client.Generated.Models.EchoBetaInfoResponse CreateFromDiscriminatorValue(IParseNode parseNode)
         {
             if(ReferenceEquals(parseNode, null)) throw new ArgumentNullException(nameof(parseNode));
-            return new global::I6Example.Client.Generated.Models.EchoAlpha.InfoResponse();
+            return new global::I6Example.Client.Generated.Models.EchoBetaInfoResponse();
         }
         /// <summary>
         /// The deserialization information for the current model

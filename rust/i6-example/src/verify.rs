@@ -21,7 +21,7 @@ pub const ECHO_BETA: &str = "echo-beta";
 /// In the spec, `EchoResponse.message` is "the message repeated `repeated`
 /// times" and `repeated` is the integer count, not the repeated text.
 #[must_use]
-pub fn expected_echo_message(message: &str, repeat: u32) -> String {
+pub fn expected_echo_message(message: &str, repeat: u64) -> String {
     message.repeat(usize::try_from(repeat).unwrap_or(usize::MAX))
 }
 
@@ -63,7 +63,7 @@ pub fn check_served_by(api: &str, served_by: &str) -> Vec<String> {
 
 /// Check an `echo-alpha` echo response against its request.
 #[must_use]
-pub fn check_echo(message: &str, repeat: u32, response: &EchoAlphaEchoResponse) -> Vec<String> {
+pub fn check_echo(message: &str, repeat: u64, response: &EchoAlphaEchoResponse) -> Vec<String> {
     let expected = expected_echo_message(message, repeat);
     let mut problems = mismatch("message", expected.as_str(), response.message.as_str());
     problems.extend(mismatch("repeated", &repeat, &response.repeated));
@@ -73,8 +73,8 @@ pub fn check_echo(message: &str, repeat: u32, response: &EchoAlphaEchoResponse) 
 
 /// Check an `echo-beta` reverse response against its request.
 ///
-/// The spec gives no default for the optional `uppercase`; absent means no
-/// uppercasing.
+/// The generated `uppercase` is an `Option<bool>`: the spec's `default: false`
+/// is not carried into the generated code, so it is applied here.
 #[must_use]
 pub fn check_reverse(
     request: &EchoBetaReverseRequest,
@@ -99,7 +99,7 @@ mod tests {
     const HELLO: &str = "héllo 👋";
     const NO_PROBLEMS: [String; 0] = [];
 
-    fn echo_response(message: &str, repeated: u32, served_by: &str) -> EchoAlphaEchoResponse {
+    fn echo_response(message: &str, repeated: u64, served_by: &str) -> EchoAlphaEchoResponse {
         EchoAlphaEchoResponse::new(message.into(), repeated, served_by.into(), "i1".into())
     }
 

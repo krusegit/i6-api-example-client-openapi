@@ -40,7 +40,7 @@ a live server.
 | `dotnet/` | Microsoft Kiota 1.40.0, as a local `dotnet tool` | `Microsoft.Kiota.Bundle` 2.2.0 | Microsoft's own generator. It reads OpenAPI 3.1 natively, installs as a pinned tool, and its output is analyzer-clean once marked as generated. |
 | `node/` | openapi-typescript 7.13.0 | openapi-fetch 0.17.0 | The de facto TypeScript choice. It generates types only, has no runtime codegen, and takes a pluggable `fetch` hook. |
 | `python/` | openapi-python-client 0.30.0 | httpx2 2.18.1 + h2 | The most widely used Python generator. Its output is fully typed and passes `mypy --strict` on its own. |
-| `rust/` | openapi-generator 7.28.0 (`rust` generator, async reqwest). The jar is fetched and SHA-256-checked by `cargo xtask generate`, which needs Java 11+. | reqwest 0.13.5 | The Rust-native choice, progenitor 0.17.1, rejects the document outright (`invalid version: 3.1.0`; it accepts only `3.0.x`). openapi-generator is the next most widely used option and accepts 3.1, though it labels its 3.1 support beta. |
+| `rust/` | openapi-generator 7.28.0 (`rust` generator, async reqwest). The jar is fetched and SHA-256-checked by `cargo xtask generate`, which needs Java 11+. | reqwest 0.13.5 | The Rust-native choice, progenitor 0.17.1, can't generate this document. It used to reject 3.1 outright, and on the 3.0.3 document it now panics on every operation (`assertion failed: response_types.len() <= 1`, because of `200` plus `default`). openapi-generator is the next most widely used option and handles the document as is. |
 
 **Generated code is committed.** Readers can see exactly what each generator produces
 from the platform's document, the repository works right after cloning, and any change to
@@ -120,63 +120,82 @@ These are problems the unified OpenAPI document causes for mainstream generators
 are deliberately not worked around in the spec or in generated code. Each per-language
 README has the full details and the exact generator output.
 
-### Problems in the document
+### Resolved by the platform (spec now 3.0.3, with a shared `ApiError`, constraints, `servers` and PascalCase names)
 
-1. **No error responses are declared.** Every operation lists only `"200"`, so no
-   generator can produce a typed error for the `{"error":{code,message}}` envelope, and
-   every client has to decode it from untyped JSON:
-   - Kiota throws a bare `ApiException`: `The server returned an unexpected status code and no error factory is registered for this code: 400`. It has no body, so the client reads the body through `BodyInspectionHandlerOption`.
-   - openapi-fetch types `error` as `never`/`undefined`.
-   - openapi-python-client returns `parsed=None`, or raises `UnexpectedStatus` with raw bytes. Because undeclared statuses yield `None`, even `sync()` returns `T | None`.
-   - openapi-generator (Rust) gives `XxxError::UnknownValue(serde_json::Value)`, and its `Display` drops the server message.
+- **Typed errors:** every client now decodes the 400 through the generated `ApiError`.
+  - Kiota: `ApiError : ApiException`, mapped as `XXX`.
+  - openapi-fetch: `error` is typed as `ApiError`.
+  - openapi-python-client: `parsed` is `ApiError`.
+  - openapi-generator: `EchoAlphaEchoError::DefaultResponse(models::ApiError)`.
 
-   Fix: declare a shared `Error` schema and a `default` (or `4XX`/`5XX`) response on every operation.
-2. **`repeat` documents the wrong range.** The schema has `minimum: 0` and no `maximum`,
-   and "default 1" appears only in the description. The server accepts only 1..100
-   (`repeat must be between 1 and 100, got 0`). Every generated client accepts `0` and
-   `101` without complaint. Fix: `minimum: 1`, `maximum: 100`, `default: 1`.
-3. **Unsigned integers are declared as signed formats.** `format: int32` / `int64` plus
-   `minimum: 0` plus `x-i6-format: uint32/uint64` gives `int?`/`long?` in .NET, `number`
-   in TypeScript (which loses precision above 2^53 and has no bigint option) and `int` in
-   Python. In Rust it gives `i32`/`i64`, or `u32`/`u64` only with `preferUnsignedInt`.
-   Every generator ignores `x-i6-format`. A uint32 above 2^31-1 isn't a valid int32
-   either.
-4. **There is no `servers` entry.** Kiota warns on every run (`A servers entry (v3) or
-   host + basePath + schemes properties (v2) was not present in the OpenAPI description…`
-   / `No server url found in the OpenAPI document…`), and openapi-generator falls back to
-   `http://localhost`. A relative `servers: [{"url": "/"}]` would do.
-5. **Dotted names (`<api>.<Schema>`, `<api>.<op>`).**
-   - openapi-generator emits 34 rename warnings, for example `echo_alpha/echo_request cannot be used as a model file name. Renamed to echo_alpha_echo_request`.
-   - openapi-typescript's `--root-types-keep-casing` emits invalid TypeScript (`export type Schemaecho-alpha.EchoRequest`, `TS1005`).
-   - Elsewhere the names become `EchoAlphaEchoRequest` (Python, TypeScript root types and Rust) or, in Kiota, the `Models.EchoAlpha.EchoRequest` namespace.
-   - Because the API name is in both the tag and the operationId, Python and Rust calls stutter: `api.echo_alpha.echo_alpha_echo.sync_detailed(...)` and `echo_alpha_api::echo_alpha_echo(...)`.
+  The untyped-JSON fallbacks are gone.
+- **`repeat` range and defaults:** these now match the server (1..100, default 1). The server message is now `invalid request body at `repeat`: must be at least 1, got 0`.
+- **Unsigned 32-bit values:** they fit everywhere now (`int64` plus `minimum`/`maximum`).
+- **Dotted names:** gone, along with openapi-generator's 34 rename warnings, its 3.1-beta warning and openapi-typescript's invalid `--root-types-keep-casing` output.
+- **Kiota:** `No server url found in the OpenAPI document…` is gone, and the models are now flat (`Models.EchoAlphaEchoRequest`).
+- **Docs:** operation descriptions now become doc comments in all four clients.
 
-   A separator that generators read as a word boundary (for example
-   `EchoAlpha_EchoRequest`), or operationIds without the API prefix (the tag already
-   scopes them), would avoid most of this.
-6. **Each API gets its own copy of identical schemas.** `echo-alpha.InfoResponse` and
-   `echo-beta.InfoResponse` become two unrelated types everywhere. Shared code needs
-   aliases (.NET), a constrained type variable (Python) or duplicated handling.
-7. **The document has no operation `summary`/`description`, `info.description` or
-   `info.license`.** Generated methods have no doc comments, and openapi-generator stamps
-   the Rust crate `license = "Unlicense"`.
-8. **It is OpenAPI 3.1.** That is valid, but progenitor (the main Rust-native generator)
-   rejects it (`unexpected or unhandled format in the OpenAPI document invalid version:
-   3.1.0`), and openapi-generator warns `OpenAPI 3.1 support is still in beta`. With only
-   the version string changed to `3.0.3`, a throwaway copy generates fine with progenitor.
-   The document uses no 3.1-only features, so the platform could serve `3.0.3`.
+### Still problematic (spec side)
 
-### Generator limitations seen along the way (not the platform's fault)
+1. **`servers: [{"url":"/"}]` doesn't help any generator.** Kiota still warns on every
+   run: `OpenAPI warning: #/ - A servers entry (v3) or host + basePath + schemes
+   properties (v2) was not present in the OpenAPI description. The root URL will need to
+   be set manually with the request adapter.` openapi-generator still logs `'host' (OAS
+   2.0) or 'servers' (OAS 3.0) not defined in the spec. Default to [http://localhost]…`.
+   Nothing is lost, since every client has to be given the proxy URL anyway, but the
+   warning remains.
+2. **Progenitor can't handle `200` plus `default`.** On every operation it panics with
+   `assertion failed: response_types.len() <= 1` (`progenitor-impl-0.17.1/src/method.rs:1202:9`)
+   because it treats `default` as a possible success type. In a throwaway copy, declaring
+   `4XX` and `5XX` instead of `default` let progenitor generate a fully typed client
+   (`Error<types::ApiError>`, `repeat: NonZeroU64`, validated string newtypes,
+   `deny_unknown_fields`). Kiota maps `4XX`/`5XX` just as well; that change would let the
+   Rust client drop Java.
+3. **The error message is nested.** Kiota's `ApiError.Message` is the generic
+   `Exception of type '…ApiError' was thrown.` because it can only promote a top-level
+   string property (`x-ms-primary-error-message`). openapi-generator's `Display` likewise
+   prints only `error in response: status code 400 Bad Request`.
+4. **Operation names still stutter in Python and Rust.** The tag is `echo-alpha` and the
+   operationId is `echoAlphaEcho`, which gives `api.echo_alpha.echo_alpha_echo` and
+   `echo_alpha_api::echo_alpha_echo`. operationIds without the API prefix (`echo`) would
+   still be unique inside each tag, but some generators need globally unique
+   operationIds, so this is a trade-off rather than a clear fix.
+5. **Each API gets its own copy of identical schemas.** `EchoAlphaInfoResponse` and
+   `EchoBetaInfoResponse` are still two unrelated types in every client.
+6. **There is no `info.license`.** openapi-generator still stamps the crate `license = "Unlicense"`.
+7. **Non-JSON error bodies break the "every non-200 is `ApiError`" promise.** The
+   platform's own HTTP/1.x rejection is a `text/plain` 505. A Python client that
+   reaches it gets `json.decoder.JSONDecodeError` from inside the generated call.
 
+### New with this spec version (generator behaviour triggered by it)
+
+- **openapi-typescript 7 makes every property with a `default` required, even in request
+  bodies.** `repeat` and `uppercase` become mandatory, and type-checking fails with
+  `Property 'repeat' is missing in type '{ message: string; }' but required in type '{ message: string; repeat: number; }'`.
+  The client passes `--default-non-nullable false` to keep them optional.
+- **openapi-python-client always sends defaults.** `repeat: int | Unset = 1` turns
+  `EchoAlphaEchoRequest(message="x")` into `{"message": "x", "repeat": 1}`.
+  `from_dict` doesn't apply the default. `sync()` is typed
+  `ApiError | EchoAlphaEchoResponse | None` and hides the status code.
+- **openapi-generator (Rust) widens integers.** It picks the type from `format` alone, so
+  `repeat` and `repeated` went from `u32` to `u64`, and `x-i6-format` and `maximum` are
+  ignored. Declaring `format: int32` for values whose maximum fits (i.e. `repeat`) would
+  give it a narrower type.
+
+### Generator limitations (not the platform's fault)
+
+- No generator enforces `minimum`/`maximum`/`maxLength`/`maxItems` client-side, so all
+  four send `repeat: 0` and get the server's 400. Progenitor would, if it could run.
 - Kiota makes every property nullable with a public setter, even required ones, and
-  stamps `[GeneratedCode("Kiota", "1.0.0")]` regardless of version.
-- openapi-fetch doesn't reject extra literal properties in `body` (`additionalProperties:
-  false` is only enforced when you assign to a typed variable first).
-- openapi-python-client renames `reversed` to `reversed_`. It needs
-  `project_name_override`/`package_name_override` to avoid `i_6_api_client`, depends on
-  `httpx2` without the `http2` extra, and its build backend (`uv_build`) isn't pinned by
-  `uv.lock`.
-- openapi-generator (Rust) output fails `clippy -D warnings` (11 × `needless_return`,
-  plus pedantic lints) and isn't rustfmt-formatted. It ignores `additionalProperties:
-  false`, ships unused dependencies plus `git_push.sh`/`.travis.yml`, and has no
-  `[lints]` table, so the generated crate lives outside the example's workspace.
+  stamps `[GeneratedCode("Kiota", "1.0.0")]`.
+- openapi-fetch doesn't reject extra literal properties in `body`, and TypeScript `number`
+  loses precision above 2^53 for `int64`.
+- openapi-python-client renames `reversed` to `reversed_`, needs
+  `package_name_override`, depends on `httpx2` without the `http2` extra, and doesn't pin
+  its build backend in `uv.lock`.
+- openapi-generator (Rust) ignores defaults and `additionalProperties: false`, emits 10 ×
+  `ApplicationJson cannot be used as a model name. Renamed to ApplicationSlashJson`, and
+  its output fails `clippy -D warnings` (11 × `needless_return`) and rustfmt. Its crate
+  therefore lives outside the example's workspace.
+- progenitor's CLI needs a nightly rustfmt on stable:
+  `Unstable("wrap_comments, normalize_doc_attributes")`.

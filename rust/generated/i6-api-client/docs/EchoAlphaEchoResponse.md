@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **message** | **String** | The message repeated `repeated` times. | 
-**repeated** | **u32** | Number of repetitions applied. | 
+**repeated** | **u64** | Number of repetitions applied. | 
 **served_by** | **String** | Name of the API that served the request. | 
 **instance** | **String** | Instance id of the serving process. | 
 

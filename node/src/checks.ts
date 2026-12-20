@@ -14,8 +14,11 @@ import { Checks, codePointCount, expectedRepeated, expectedReversed } from "./ve
 export const ECHO_ALPHA = "echo-alpha";
 export const ECHO_BETA = "echo-beta";
 
-/** The schema documents "default 1" for an omitted `repeat`. */
+// The spec declares `default: 1` / `default: false`, but openapi-typescript
+// emits defaults only as JSDoc `@default` tags, not as runtime values, so
+// they are repeated here for verification.
 const DEFAULT_REPEAT = 1;
+const DEFAULT_UPPERCASE = false;
 
 type InfoResponse = EchoAlphaInfoResponse | EchoBetaInfoResponse;
 
@@ -50,7 +53,7 @@ export function checkReverse(
   response: EchoBetaReverseResponse,
 ): Checks {
   const checks = new Checks();
-  const uppercase = request.uppercase ?? false;
+  const uppercase = request.uppercase ?? DEFAULT_UPPERCASE;
   checks.equal("reverse.reversed", response.reversed, expectedReversed(request.text, uppercase));
   checks.deepEqual("reverse.tags", response.tags, request.tags);
   checks.equal("reverse.char_count", response.char_count, codePointCount(request.text));

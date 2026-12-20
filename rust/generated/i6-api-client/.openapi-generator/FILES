@@ -3,6 +3,8 @@
 .travis.yml
 Cargo.toml
 README.md
+docs/ApiError.md
+docs/ApiErrorBody.md
 docs/EchoAlphaApi.md
 docs/EchoAlphaEchoRequest.md
 docs/EchoAlphaEchoResponse.md
@@ -17,6 +19,8 @@ src/apis/echo_alpha_api.rs
 src/apis/echo_beta_api.rs
 src/apis/mod.rs
 src/lib.rs
+src/models/api_error.rs
+src/models/api_error_body.rs
 src/models/echo_alpha_echo_request.rs
 src/models/echo_alpha_echo_response.rs
 src/models/echo_alpha_info_response.rs

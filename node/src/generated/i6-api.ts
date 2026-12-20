@@ -13,7 +13,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["echo-alpha.echo"];
+        /**
+         * Echo a message
+         * @description Returns `message` concatenated `repeat` times (no separator).
+         */
+        post: operations["echoAlphaEcho"];
         delete?: never;
         options?: never;
         head?: never;
@@ -27,7 +31,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["echo-alpha.info"];
+        /**
+         * Identity and uptime of the serving instance
+         * @description Reports the API name, version, instance id and uptime.
+         */
+        get: operations["echoAlphaInfo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -43,7 +51,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["echo-beta.info"];
+        /**
+         * Identity and uptime of the serving instance
+         * @description Reports the API name, version, instance id and uptime.
+         */
+        get: operations["echoBetaInfo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -61,7 +73,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["echo-beta.reverse"];
+        /**
+         * Reverse a text
+         * @description Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.
+         */
+        post: operations["echoBetaReverse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -73,21 +89,22 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @description Message to echo back. */
-        "echo-alpha.EchoRequest": {
-            /** @description Text to echo. */
+        EchoAlphaEchoRequest: {
+            /** @description Text to echo, at most 10000 characters. */
             message: string;
             /**
-             * Format: int32
-             * @description How many times to repeat the message (default 1).
+             * Format: int64
+             * @description How many times to repeat the message.
+             * @default 1
              */
             repeat?: number;
         };
         /** @description Echoed message. */
-        "echo-alpha.EchoResponse": {
+        EchoAlphaEchoResponse: {
             /** @description The message repeated `repeated` times. */
             message: string;
             /**
-             * Format: int32
+             * Format: int64
              * @description Number of repetitions applied.
              */
             repeated: number;
@@ -97,7 +114,7 @@ export interface components {
             instance: string;
         };
         /** @description Identity and uptime of the serving instance. */
-        "echo-alpha.InfoResponse": {
+        EchoAlphaInfoResponse: {
             /** @description API name. */
             name: string;
             /** @description API version. */
@@ -111,7 +128,7 @@ export interface components {
             uptime_ms: number;
         };
         /** @description Identity and uptime of the serving instance. */
-        "echo-beta.InfoResponse": {
+        EchoBetaInfoResponse: {
             /** @description API name. */
             name: string;
             /** @description API version. */
@@ -125,16 +142,19 @@ export interface components {
             uptime_ms: number;
         };
         /** @description Text to reverse. */
-        "echo-beta.ReverseRequest": {
-            /** @description Text to reverse (by Unicode scalar value). */
+        EchoBetaReverseRequest: {
+            /** @description Text to reverse (by Unicode scalar value), at most 10000 characters. */
             text: string;
-            /** @description Tags echoed back unchanged. */
+            /** @description Tags echoed back unchanged: at most 100, each at most 256 characters. */
             tags: string[];
-            /** @description Uppercase the reversed text. */
+            /**
+             * @description Uppercase the reversed text.
+             * @default false
+             */
             uppercase?: boolean;
         };
         /** @description Reversed text. */
-        "echo-beta.ReverseResponse": {
+        EchoBetaReverseResponse: {
             /** @description The reversed (optionally uppercased) text. */
             reversed: string;
             /** @description Tags from the request. */
@@ -149,6 +169,17 @@ export interface components {
             /** @description Instance id of the serving process. */
             instance: string;
         };
+        /** @description Error envelope sent with every non-200 response. */
+        ApiError: {
+            error: components["schemas"]["ApiErrorBody"];
+        };
+        /** @description The error inside the envelope. */
+        ApiErrorBody: {
+            /** @description Machine-readable snake_case error code, e.g. `bad_request`. */
+            code: string;
+            /** @description Human-readable error message. */
+            message: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -156,15 +187,17 @@ export interface components {
     headers: never;
     pathItems: never;
 }
-export type EchoAlphaEchoRequest = components['schemas']['echo-alpha.EchoRequest'];
-export type EchoAlphaEchoResponse = components['schemas']['echo-alpha.EchoResponse'];
-export type EchoAlphaInfoResponse = components['schemas']['echo-alpha.InfoResponse'];
-export type EchoBetaInfoResponse = components['schemas']['echo-beta.InfoResponse'];
-export type EchoBetaReverseRequest = components['schemas']['echo-beta.ReverseRequest'];
-export type EchoBetaReverseResponse = components['schemas']['echo-beta.ReverseResponse'];
+export type EchoAlphaEchoRequest = components['schemas']['EchoAlphaEchoRequest'];
+export type EchoAlphaEchoResponse = components['schemas']['EchoAlphaEchoResponse'];
+export type EchoAlphaInfoResponse = components['schemas']['EchoAlphaInfoResponse'];
+export type EchoBetaInfoResponse = components['schemas']['EchoBetaInfoResponse'];
+export type EchoBetaReverseRequest = components['schemas']['EchoBetaReverseRequest'];
+export type EchoBetaReverseResponse = components['schemas']['EchoBetaReverseResponse'];
+export type ApiError = components['schemas']['ApiError'];
+export type ApiErrorBody = components['schemas']['ApiErrorBody'];
 export type $defs = Record<string, never>;
 export interface operations {
-    "echo-alpha.echo": {
+    echoAlphaEcho: {
         parameters: {
             query?: never;
             header?: never;
@@ -173,7 +206,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["echo-alpha.EchoRequest"];
+                "application/json": components["schemas"]["EchoAlphaEchoRequest"];
             };
         };
         responses: {
@@ -183,12 +216,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["echo-alpha.EchoResponse"];
+                    "application/json": components["schemas"]["EchoAlphaEchoResponse"];
+                };
+            };
+            /** @description Error: any non-200 status, with the i6 error envelope */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
     };
-    "echo-alpha.info": {
+    echoAlphaInfo: {
         parameters: {
             query?: never;
             header?: never;
@@ -203,12 +245,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["echo-alpha.InfoResponse"];
+                    "application/json": components["schemas"]["EchoAlphaInfoResponse"];
+                };
+            };
+            /** @description Error: any non-200 status, with the i6 error envelope */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
     };
-    "echo-beta.info": {
+    echoBetaInfo: {
         parameters: {
             query?: never;
             header?: never;
@@ -223,12 +274,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["echo-beta.InfoResponse"];
+                    "application/json": components["schemas"]["EchoBetaInfoResponse"];
+                };
+            };
+            /** @description Error: any non-200 status, with the i6 error envelope */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
     };
-    "echo-beta.reverse": {
+    echoBetaReverse: {
         parameters: {
             query?: never;
             header?: never;
@@ -237,7 +297,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["echo-beta.ReverseRequest"];
+                "application/json": components["schemas"]["EchoBetaReverseRequest"];
             };
         };
         responses: {
@@ -247,7 +307,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["echo-beta.ReverseResponse"];
+                    "application/json": components["schemas"]["EchoBetaReverseResponse"];
+                };
+            };
+            /** @description Error: any non-200 status, with the i6 error envelope */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

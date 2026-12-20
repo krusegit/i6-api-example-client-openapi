@@ -1,29 +1,37 @@
 {
-  "openapi": "3.1.0",
+  "openapi": "3.0.3",
   "info": {
     "title": "i6 API",
+    "description": "All APIs currently routable through the i6 entrypoint (HTTP/2 cleartext with prior knowledge). Each API's operations live under `/<api-name>/...` and are tagged with the API name; schema names are prefixed with the PascalCase API name and operationIds with the camelCase API name. Every non-200 response carries the `ApiError` envelope `{\"error\":{\"code\",\"message\"}}`.",
     "version": "0.1.0"
   },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
   "tags": [
     {
       "name": "echo-alpha",
-      "description": "echo-alpha 0.1.0"
+      "description": "echo-alpha 0.1.0: Proof-of-concept upstream API: echoes messages back, optionally repeated."
     },
     {
       "name": "echo-beta",
-      "description": "echo-beta 0.1.0"
+      "description": "echo-beta 0.1.0: Proof-of-concept upstream API: reverses text and echoes tags."
     }
   ],
   "paths": {
     "/echo-alpha/echo": {
       "post": {
-        "operationId": "echo-alpha.echo",
+        "operationId": "echoAlphaEcho",
+        "summary": "Echo a message",
+        "description": "Returns `message` concatenated `repeat` times (no separator).",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/echo-alpha.EchoRequest"
+                "$ref": "#/components/schemas/EchoAlphaEchoRequest"
               }
             }
           }
@@ -34,7 +42,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/echo-alpha.EchoResponse"
+                  "$ref": "#/components/schemas/EchoAlphaEchoResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: any non-200 status, with the i6 error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -47,14 +65,26 @@
     },
     "/echo-alpha/info": {
       "get": {
-        "operationId": "echo-alpha.info",
+        "operationId": "echoAlphaInfo",
+        "summary": "Identity and uptime of the serving instance",
+        "description": "Reports the API name, version, instance id and uptime.",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/echo-alpha.InfoResponse"
+                  "$ref": "#/components/schemas/EchoAlphaInfoResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: any non-200 status, with the i6 error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -67,14 +97,26 @@
     },
     "/echo-beta/info": {
       "get": {
-        "operationId": "echo-beta.info",
+        "operationId": "echoBetaInfo",
+        "summary": "Identity and uptime of the serving instance",
+        "description": "Reports the API name, version, instance id and uptime.",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/echo-beta.InfoResponse"
+                  "$ref": "#/components/schemas/EchoBetaInfoResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: any non-200 status, with the i6 error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -87,13 +129,15 @@
     },
     "/echo-beta/reverse": {
       "post": {
-        "operationId": "echo-beta.reverse",
+        "operationId": "echoBetaReverse",
+        "summary": "Reverse a text",
+        "description": "Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/echo-beta.ReverseRequest"
+                "$ref": "#/components/schemas/EchoBetaReverseRequest"
               }
             }
           }
@@ -104,7 +148,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/echo-beta.ReverseResponse"
+                  "$ref": "#/components/schemas/EchoBetaReverseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: any non-200 status, with the i6 error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -118,20 +172,23 @@
   },
   "components": {
     "schemas": {
-      "echo-alpha.EchoRequest": {
+      "EchoAlphaEchoRequest": {
         "type": "object",
         "description": "Message to echo back.",
         "properties": {
           "message": {
             "type": "string",
-            "description": "Text to echo."
+            "maxLength": 10000,
+            "description": "Text to echo, at most 10000 characters."
           },
           "repeat": {
             "type": "integer",
-            "format": "int32",
-            "minimum": 0,
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 100,
             "x-i6-format": "uint32",
-            "description": "How many times to repeat the message (default 1)."
+            "default": 1,
+            "description": "How many times to repeat the message."
           }
         },
         "required": [
@@ -139,7 +196,7 @@
         ],
         "additionalProperties": false
       },
-      "echo-alpha.EchoResponse": {
+      "EchoAlphaEchoResponse": {
         "type": "object",
         "description": "Echoed message.",
         "properties": {
@@ -149,8 +206,9 @@
           },
           "repeated": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "minimum": 0,
+            "maximum": 4294967295,
             "x-i6-format": "uint32",
             "description": "Number of repetitions applied."
           },
@@ -171,7 +229,7 @@
         ],
         "additionalProperties": false
       },
-      "echo-alpha.InfoResponse": {
+      "EchoAlphaInfoResponse": {
         "type": "object",
         "description": "Identity and uptime of the serving instance.",
         "properties": {
@@ -203,7 +261,7 @@
         ],
         "additionalProperties": false
       },
-      "echo-beta.InfoResponse": {
+      "EchoBetaInfoResponse": {
         "type": "object",
         "description": "Identity and uptime of the serving instance.",
         "properties": {
@@ -235,23 +293,27 @@
         ],
         "additionalProperties": false
       },
-      "echo-beta.ReverseRequest": {
+      "EchoBetaReverseRequest": {
         "type": "object",
         "description": "Text to reverse.",
         "properties": {
           "text": {
             "type": "string",
-            "description": "Text to reverse (by Unicode scalar value)."
+            "maxLength": 10000,
+            "description": "Text to reverse (by Unicode scalar value), at most 10000 characters."
           },
           "tags": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 256
             },
-            "description": "Tags echoed back unchanged."
+            "maxItems": 100,
+            "description": "Tags echoed back unchanged: at most 100, each at most 256 characters."
           },
           "uppercase": {
             "type": "boolean",
+            "default": false,
             "description": "Uppercase the reversed text."
           }
         },
@@ -261,7 +323,7 @@
         ],
         "additionalProperties": false
       },
-      "echo-beta.ReverseResponse": {
+      "EchoBetaReverseResponse": {
         "type": "object",
         "description": "Reversed text.",
         "properties": {
@@ -298,6 +360,38 @@
           "char_count",
           "served_by",
           "instance"
+        ],
+        "additionalProperties": false
+      },
+      "ApiError": {
+        "type": "object",
+        "description": "Error envelope sent with every non-200 response.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ApiErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ApiErrorBody": {
+        "type": "object",
+        "description": "The error inside the envelope.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Machine-readable snake_case error code, e.g. `bad_request`."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message."
+          }
+        },
+        "required": [
+          "code",
+          "message"
         ],
         "additionalProperties": false
       }

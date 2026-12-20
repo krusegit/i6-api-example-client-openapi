@@ -15,12 +15,12 @@ class EchoAlphaEchoRequest:
     """Message to echo back.
 
     Attributes:
-        message (str): Text to echo.
-        repeat (int | Unset): How many times to repeat the message (default 1).
+        message (str): Text to echo, at most 10000 characters.
+        repeat (int | Unset): How many times to repeat the message. Default: 1.
     """
 
     message: str
-    repeat: int | Unset = UNSET
+    repeat: int | Unset = 1
 
     def to_dict(self) -> dict[str, Any]:
         message = self.message

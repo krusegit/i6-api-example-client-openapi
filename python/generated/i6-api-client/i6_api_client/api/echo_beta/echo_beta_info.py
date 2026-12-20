@@ -3,8 +3,8 @@ from typing import Any
 
 import httpx2
 
-from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.api_error import ApiError
 from ...models.echo_beta_info_response import EchoBetaInfoResponse
 from ...types import Response
 
@@ -19,21 +19,22 @@ def _get_kwargs() -> dict[str, Any]:
     return _kwargs
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx2.Response) -> EchoBetaInfoResponse | None:
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx2.Response
+) -> ApiError | EchoBetaInfoResponse:
     if response.status_code == 200:
         response_200 = EchoBetaInfoResponse.from_dict(response.json())
 
         return response_200
 
-    if client.raise_on_unexpected_status:
-        raise errors.UnexpectedStatus(response.status_code, response.content)
-    else:
-        return None
+    response_default = ApiError.from_dict(response.json())
+
+    return response_default
 
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[EchoBetaInfoResponse]:
+) -> Response[ApiError | EchoBetaInfoResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -45,14 +46,17 @@ def _build_response(
 def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
-) -> Response[EchoBetaInfoResponse]:
-    """
+) -> Response[ApiError | EchoBetaInfoResponse]:
+    """Identity and uptime of the serving instance
+
+     Reports the API name, version, instance id and uptime.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EchoBetaInfoResponse]
+        Response[ApiError | EchoBetaInfoResponse]
     """
 
     kwargs = _get_kwargs()
@@ -67,14 +71,17 @@ def sync_detailed(
 def sync(
     *,
     client: AuthenticatedClient | Client,
-) -> EchoBetaInfoResponse | None:
-    """
+) -> ApiError | EchoBetaInfoResponse | None:
+    """Identity and uptime of the serving instance
+
+     Reports the API name, version, instance id and uptime.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EchoBetaInfoResponse
+        ApiError | EchoBetaInfoResponse
     """
 
     return sync_detailed(
@@ -85,14 +92,17 @@ def sync(
 async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
-) -> Response[EchoBetaInfoResponse]:
-    """
+) -> Response[ApiError | EchoBetaInfoResponse]:
+    """Identity and uptime of the serving instance
+
+     Reports the API name, version, instance id and uptime.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[EchoBetaInfoResponse]
+        Response[ApiError | EchoBetaInfoResponse]
     """
 
     kwargs = _get_kwargs()
@@ -105,14 +115,17 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: AuthenticatedClient | Client,
-) -> EchoBetaInfoResponse | None:
-    """
+) -> ApiError | EchoBetaInfoResponse | None:
+    """Identity and uptime of the serving instance
+
+     Reports the API name, version, instance id and uptime.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        EchoBetaInfoResponse
+        ApiError | EchoBetaInfoResponse
     """
 
     return (

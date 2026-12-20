@@ -5,41 +5,40 @@ using Microsoft.Kiota.Abstractions.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System;
-namespace I6Example.Client.Generated.Models.EchoBeta
+namespace I6Example.Client.Generated.Models
 {
     /// <summary>
-    /// Text to reverse.
+    /// Message to echo back.
     /// </summary>
     [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-    public partial class ReverseRequest : IParsable
+    public partial class EchoAlphaEchoRequest : IParsable
     {
-        /// <summary>Tags echoed back unchanged.</summary>
+        /// <summary>Text to echo, at most 10000 characters.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
-        public List<string>? Tags { get; set; }
+        public string? Message { get; set; }
 #nullable restore
 #else
-        public List<string> Tags { get; set; }
+        public string Message { get; set; }
 #endif
-        /// <summary>Text to reverse (by Unicode scalar value).</summary>
-#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
-#nullable enable
-        public string? Text { get; set; }
-#nullable restore
-#else
-        public string Text { get; set; }
-#endif
-        /// <summary>Uppercase the reversed text.</summary>
-        public bool? Uppercase { get; set; }
+        /// <summary>How many times to repeat the message.</summary>
+        public long? Repeat { get; set; }
+        /// <summary>
+        /// Instantiates a new <see cref="global::I6Example.Client.Generated.Models.EchoAlphaEchoRequest"/> and sets the default values.
+        /// </summary>
+        public EchoAlphaEchoRequest()
+        {
+            Repeat = 1L;
+        }
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
         /// </summary>
-        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoBeta.ReverseRequest"/></returns>
+        /// <returns>A <see cref="global::I6Example.Client.Generated.Models.EchoAlphaEchoRequest"/></returns>
         /// <param name="parseNode">The parse node to use to read the discriminator value and create the object</param>
-        public static global::I6Example.Client.Generated.Models.EchoBeta.ReverseRequest CreateFromDiscriminatorValue(IParseNode parseNode)
+        public static global::I6Example.Client.Generated.Models.EchoAlphaEchoRequest CreateFromDiscriminatorValue(IParseNode parseNode)
         {
             if(ReferenceEquals(parseNode, null)) throw new ArgumentNullException(nameof(parseNode));
-            return new global::I6Example.Client.Generated.Models.EchoBeta.ReverseRequest();
+            return new global::I6Example.Client.Generated.Models.EchoAlphaEchoRequest();
         }
         /// <summary>
         /// The deserialization information for the current model
@@ -49,9 +48,8 @@ namespace I6Example.Client.Generated.Models.EchoBeta
         {
             return new Dictionary<string, Action<IParseNode>>
             {
-                { "tags", n => { Tags = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
-                { "text", n => { Text = n.GetStringValue(); } },
-                { "uppercase", n => { Uppercase = n.GetBoolValue(); } },
+                { "message", n => { Message = n.GetStringValue(); } },
+                { "repeat", n => { Repeat = n.GetLongValue(); } },
             };
         }
         /// <summary>
@@ -61,9 +59,8 @@ namespace I6Example.Client.Generated.Models.EchoBeta
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
-            writer.WriteCollectionOfPrimitiveValues<string>("tags", Tags);
-            writer.WriteStringValue("text", Text);
-            writer.WriteBoolValue("uppercase", Uppercase);
+            writer.WriteStringValue("message", Message);
+            writer.WriteLongValue("repeat", Repeat);
         }
     }
 }

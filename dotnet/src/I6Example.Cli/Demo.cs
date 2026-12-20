@@ -1,8 +1,7 @@
 using System.Globalization;
 using I6Example.Client;
 using I6Example.Client.Generated;
-using EchoAlphaModels = I6Example.Client.Generated.Models.EchoAlpha;
-using EchoBetaModels = I6Example.Client.Generated.Models.EchoBeta;
+using I6Example.Client.Generated.Models;
 
 namespace I6Example.Cli;
 
@@ -45,7 +44,7 @@ internal static class Demo
         output.WriteLine($"  info: {info.Name} {info.Version}, instance {info.Instance}, up {Uptime(info.UptimeMs)}");
         _ = log.Equal("info.name", "echo-alpha", info.Name);
 
-        var request = new EchoAlphaModels.EchoRequest { Message = EchoMessage, Repeat = EchoRepeat };
+        var request = new EchoAlphaEchoRequest { Message = EchoMessage, Repeat = EchoRepeat };
         var echo = await client.EchoAlpha.Echo.PostAsync(request) ?? throw EmptyBody("POST echo-alpha echo");
         output.WriteLine($"  echo(\"{EchoMessage}\", repeat {EchoRepeat}) served by {echo.ServedBy}, instance {echo.Instance}");
         _ = log.Equal("echo.message", Expectations.Repeated(EchoMessage, EchoRepeat), echo.Message);
@@ -61,7 +60,7 @@ internal static class Demo
         output.WriteLine($"  info: {info.Name} {info.Version}, instance {info.Instance}, up {Uptime(info.UptimeMs)}");
         _ = log.Equal("info.name", "echo-beta", info.Name);
 
-        var request = new EchoBetaModels.ReverseRequest { Text = ReverseText, Tags = [.. ReverseTags], Uppercase = true };
+        var request = new EchoBetaReverseRequest { Text = ReverseText, Tags = [.. ReverseTags], Uppercase = true };
         var reverse = await client.EchoBeta.Reverse.PostAsync(request) ?? throw EmptyBody("POST echo-beta reverse");
         output.WriteLine($"  reverse(\"{ReverseText}\", uppercase) served by {reverse.ServedBy}, instance {reverse.Instance}");
         _ = log.Equal("reverse.reversed", Expectations.Reversed(ReverseText, uppercase: true), reverse.Reversed);

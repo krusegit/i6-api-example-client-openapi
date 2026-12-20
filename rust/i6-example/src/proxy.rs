@@ -41,8 +41,9 @@ pub fn h2c_client() -> reqwest::Result<reqwest::Client> {
 
 /// Build the generated client's `Configuration` for `proxy`.
 ///
-/// The document has no `servers` entry, so the generated default base path is
-/// `http://localhost`; it always has to be set. The generated functions append
+/// The document's only server is the relative URL `/`, which the generator
+/// cannot resolve, so the generated default base path is `http://localhost`;
+/// it always has to be set. The generated functions append
 /// paths with `format!("{}/echo-alpha/echo", base_path)`, so a trailing slash
 /// is trimmed to avoid `//`.
 #[must_use]

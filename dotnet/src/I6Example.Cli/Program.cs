@@ -1,4 +1,5 @@
 using I6Example.Cli;
+using I6Example.Client.Generated.Models;
 using Microsoft.Kiota.Abstractions;
 
 // Exit codes: 0 = all checks passed, 1 = a check failed or the platform answered unexpectedly,
@@ -30,6 +31,12 @@ catch (HttpRequestException e)
         $"i6-example: cannot reach the i6 proxy at {options.ProxyUrl} ({e.Message}). "
         + $"Is the platform running? Set --proxy or {CliOptions.ProxyEnvironmentVariable}.");
     return 3;
+}
+catch (ApiError e)
+{
+    await Console.Error.WriteLineAsync(
+        $"i6-example: HTTP {e.ResponseStatusCode} from {options.ProxyUrl}: {e.Error?.Code}: {e.Error?.Message}");
+    return 1;
 }
 catch (ApiException e)
 {

@@ -6,8 +6,8 @@
 //   i6-example [--proxy URL]      (default: $I6_PROXY_URL or http://127.0.0.1:8080)
 import { checkEcho, checkInfo, checkReverse, ECHO_ALPHA, ECHO_BETA } from "./checks.ts";
 import { createI6Client } from "./client.ts";
-import { describeErrorEnvelope } from "./error-envelope.ts";
 import type {
+  ApiError,
   EchoAlphaEchoRequest,
   EchoBetaReverseRequest,
 } from "./generated/i6-api.ts";
@@ -23,16 +23,21 @@ class UnexpectedOutcome extends Error {
   override name = "UnexpectedOutcome";
 }
 
+/** The shape of every openapi-fetch result for these operations. */
 interface CallResult<T> {
   data?: T;
-  error?: unknown;
+  error?: ApiError;
   response: Response;
+}
+
+function describeError(error: ApiError): string {
+  return `${error.error.code}: ${error.error.message}`;
 }
 
 /** Returns `data` of a successful call, else throws with status and body. */
 function expectData<T>(label: string, result: CallResult<T>): T {
   if (result.data !== undefined) return result.data;
-  const detail = describeErrorEnvelope(result.error) ?? JSON.stringify(result.error ?? null);
+  const detail = result.error === undefined ? "no body" : describeError(result.error);
   throw new UnexpectedOutcome(`${label}: HTTP ${result.response.status} (${detail})`);
 }
 
@@ -102,7 +107,10 @@ async function run(proxyUrl: string): Promise<number> {
   return 0;
 }
 
-/** `repeat: 0` satisfies the schema (`minimum: 0`) but the API rejects it. */
+/**
+ * `repeat: 0` violates the schema's `minimum: 1`, but TypeScript has no
+ * numeric range types, so it type-checks and the server answers 400.
+ */
 async function demonstrateError(
   api: ReturnType<typeof createI6Client>["api"],
   failures: string[],
@@ -110,21 +118,19 @@ async function demonstrateError(
   const badRequest: EchoAlphaEchoRequest = { message: "héllo", repeat: 0 };
   console.log(`\n[error demo] POST /echo-alpha/echo ${JSON.stringify(badRequest)}`);
   const { data, error, response } = await api.POST("/echo-alpha/echo", { body: badRequest });
-  // `error` is typed `undefined` because the spec declares no error
-  // responses; widen it to `unknown` to inspect what openapi-fetch parsed.
-  const body: unknown = error;
-  const described = describeErrorEnvelope(body);
-  console.log(`  HTTP ${response.status} ${JSON.stringify(body)}`);
   if (data !== undefined) {
     failures.push(`error demo: expected HTTP 400, got ${response.status} with data`);
-  } else if (response.status !== 400) {
-    failures.push(`error demo: expected HTTP 400, got ${response.status}`);
-  } else if (described === undefined) {
-    failures.push(`error demo: body is not {"error":{"code","message"}}: ${JSON.stringify(body)}`);
-  } else {
-    console.log(`  decoded error -> ${described}`);
-    console.log("  checks: ok (expected HTTP 400)");
+    return;
   }
+  // `error` is typed `ApiError` from the spec's `default` response.
+  console.log(`  HTTP ${response.status} ${JSON.stringify(error)}`);
+  if (response.status !== 400) {
+    failures.push(`error demo: expected HTTP 400, got ${response.status}`);
+    return;
+  }
+  console.log(`  error.error.code=${error.error.code}`);
+  console.log(`  error.error.message=${JSON.stringify(error.error.message)}`);
+  console.log("  checks: ok (expected HTTP 400)");
 }
 
 async function main(): Promise<number> {

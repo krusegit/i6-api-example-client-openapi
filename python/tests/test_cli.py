@@ -26,6 +26,5 @@ def test_generated_client_is_configured_for_h2c() -> None:
     httpx_client = client.get_httpx_client()
     try:
         assert str(httpx_client.base_url) == "http://127.0.0.1:1"
-        assert client.raise_on_unexpected_status is False
     finally:
         httpx_client.close()

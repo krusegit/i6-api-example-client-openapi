@@ -10,5 +10,6 @@ packageName: i6-api-client
 # HTTP (h2c), so no TLS backend is wanted.
 reqwestDefaultFeatures: ""
 
-# `minimum: 0` integers become u32/u64 instead of i32/i64.
+# Integers with `minimum` >= 0 become unsigned (u64 for `format: int64`)
+# instead of i64.
 preferUnsignedInt: true

@@ -14,8 +14,8 @@
   "scripts": {
     "start": "node src/main.ts",
     "fetch-spec": "node scripts/fetch-spec.ts",
-    "generate": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --output src/generated/i6-api.ts",
-    "generate:check": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --output src/generated/i6-api.ts --check",
+    "generate": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output src/generated/i6-api.ts",
+    "generate:check": "openapi-typescript ../openapi/i6-api.openapi.json --root-types --root-types-no-schema-prefix --default-non-nullable false --output src/generated/i6-api.ts --check",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\""
   },

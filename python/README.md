@@ -39,8 +39,9 @@ variable, then `http://127.0.0.1:8080`.
 (`info`, `reverse` with tags and `uppercase=True`). It checks the results
 (repetition, reversal by Unicode code point, then uppercasing, code-point
 `char_count`, and `served_by`/`name` matching the API) and prints one line per
-check. Then it sends `repeat=0` and shows how the HTTP 400 and its
-`{"error": {"code", "message"}}` body look through the generated client.
+check. Then it sends `repeat=0` (through `sync_detailed`) and `repeat=101`
+(through `sync`) and shows the HTTP 400 decoded into the generated `ApiError`
+model.
 It exits with 0 if every check passed. It exits with 1 if any check failed or
 the proxy can't be reached. In that case it prints a one-line message, not a
 traceback.
@@ -106,8 +107,11 @@ the project `i-6-api-client` and the package `i_6_api_client`.
 The i6 proxy speaks only HTTP/2 over cleartext with *prior knowledge*. Any
 HTTP/1.1 request gets `505 HTTP Version Not Supported`.
 
-- Plain `httpx2.Client()` (and the generated `Client` with default settings)
-  speaks HTTP/1.1, so every call fails with 505.
+- Plain `httpx2.Client()` speaks HTTP/1.1 and gets the 505. The 505 has a
+  plain-text body, so the generated `Client` with default settings doesn't
+  even return it: every call raises
+  `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)`
+  (see "Error typing" below).
 - HTTP/2 needs the optional `h2` package: depend on `httpx2[http2]`. The
   generated project only depends on plain `httpx2`.
 - `http2=True` alone is not enough for `http://` URLs, because there is no TLS
@@ -122,9 +126,9 @@ which is the supported hook:
 Client(base_url=proxy, httpx_args={"http1": False, "http2": True})
 ```
 
-(See `make_client` in `src/i6_example/cli.py`.) The document has no `servers`
-entry, so `base_url` always has to be given explicitly. The generated `Client`
-requires it anyway.
+(See `make_client` in `src/i6_example/cli.py`.) The generator ignores the
+document's `servers: [{"url": "/"}]`, so `base_url` always has to be given
+explicitly.
 
 ## Snapshot format
 
@@ -135,84 +139,102 @@ as bytes, so Windows doesn't turn the line endings into CRLF. Running
 `fetch-spec` against an unchanged platform reproduces the committed file byte
 for byte.
 
-## Findings: what the unified OpenAPI document does to openapi-python-client
+## Findings: what the OpenAPI document does to openapi-python-client
 
-Generation succeeds with **no warnings**, even with `--fail-on-warning`. The
-generated package passes `mypy --strict`. The problems are about naming,
-missing information and error typing.
+The current snapshot is OpenAPI 3.0.3. It uses PascalCase schema names
+(`EchoAlphaEchoRequest`), camelCase operationIds (`echoAlphaEcho`), a `default`
+response with a shared `ApiError` schema on every operation, explicit bounds
+and defaults, and operation summaries. Generation passes with
+`--fail-on-warning` (**no warnings**), and the generated package passes
+`mypy --strict`. `tests/test_generated_models.py` pins the model behaviour
+described below.
 
-### Naming
+### Resolved by the current spec
 
-| Spec | Generated |
-| --- | --- |
-| schema `echo-alpha.EchoRequest` | class `EchoAlphaEchoRequest` in `i6_api_client/models/echo_alpha_echo_request.py` |
-| schema `echo-alpha.EchoResponse` | `EchoAlphaEchoResponse` |
-| schema `echo-alpha.InfoResponse` | `EchoAlphaInfoResponse` |
-| schema `echo-beta.InfoResponse` | `EchoBetaInfoResponse` |
-| schema `echo-beta.ReverseRequest` / `ReverseResponse` | `EchoBetaReverseRequest` / `EchoBetaReverseResponse` |
-| tag `echo-alpha` | package `i6_api_client.api.echo_alpha` |
-| operationId `echo-alpha.echo` | module `i6_api_client.api.echo_alpha.echo_alpha_echo` (functions `sync`, `sync_detailed`, `asyncio`, `asyncio_detailed`) |
-| operationId `echo-beta.reverse` | `i6_api_client.api.echo_beta.echo_beta_reverse` |
-| property `reversed` | attribute `reversed_` (renamed to avoid shadowing the builtin; the JSON key is still `reversed`) |
+- **Error typing.** The earlier spec declared only `200`, so a 400 came back as
+  `parsed=None` with raw bytes (or as `errors.UnexpectedStatus`), and the
+  example had to read the envelope as untyped JSON. Now `sync_detailed`
+  returns `Response[ApiError | EchoAlphaEchoResponse]`, and the 400 is decoded
+  into `ApiError(error=ApiErrorBody(code='bad_request', message='invalid request
+  body at `repeat`: must be at least 1, got 0'))`. The untyped fallback is
+  gone.
+- **Defaults only in prose.** `repeat` now has `default: 1` and `uppercase` has
+  `default: false` (see "Defaults" below for how they appear).
+- **Missing range.** `repeat` now has `minimum: 1, maximum: 100`, matching the
+  server.
+- **Non-standard formats.** `x-i6-format` is gone. Integers are `int64` with
+  explicit bounds.
+- **Docs.** `summary` and `description` now show up as function docstrings
+  (`"""Echo a message ... Returns `message` concatenated `repeat` times"""`).
+- **Generated names didn't change.** Schema `EchoAlphaEchoRequest` generates
+  the same class (`EchoAlphaEchoRequest`), so the hand-written code only had to
+  change for errors.
 
-- **Stutter (spec + generator).** The `<api>.` prefix shows up twice. Endpoint
-  modules are grouped by tag (`api/echo_alpha/`), and the module name repeats
-  the whole operationId (`echo_alpha_echo`), so a call reads
-  `echo_alpha.echo_alpha_echo.sync_detailed(...)`. The config file can't change
-  endpoint module names: `class_overrides` only covers models.
-- **Model names.** These are mechanical but unambiguous. Shorter names
-  (`EchoRequest`) would need one `class_overrides` entry per schema. Even then,
-  `InfoResponse` exists in both APIs, so those two can't both be shortened.
-- **Duplicate info schemas (spec).** `echo-alpha.InfoResponse` and
-  `echo-beta.InfoResponse` are structurally identical, but the generator emits
-  two unrelated classes. Code that handles either one needs a generic or a
-  union (see `check_info` in `src/i6_example/scenario.py`).
+### Still present
 
-### Types and validation
+- **Operation-name stutter (spec + generator).** OperationId `echoAlphaEcho`
+  with tag `echo-alpha` still generates the module
+  `i6_api_client.api.echo_alpha.echo_alpha_echo`, the same as `echo-alpha.echo`
+  did. The tag becomes the sub-package and the full operationId becomes the
+  module name. The other operations generate `echo_alpha_info`,
+  `echo_beta_info` and `echo_beta_reverse`. The config file can't rename
+  operation modules.
+- **Duplicate info schemas (spec).** `EchoAlphaInfoResponse` and
+  `EchoBetaInfoResponse` are still identical but unrelated classes. That's why
+  `check_info` in `src/i6_example/scenario.py` is generic over both.
+- **Package name from the title (generator).** "i6 API" would still become
+  `i_6_api_client` without `package_name_override`.
+- **`reversed` property (generator).** The model attribute is `reversed_`.
+- **No client-side validation (generator).** `minimum`, `maximum`,
+  `maxLength` and `maxItems` aren't checked:
+  `EchoAlphaEchoRequest(message="x", repeat=500).to_dict()` gives
+  `{'message': 'x', 'repeat': 500}`. The server rejects it.
+- **Closed schemas aren't enforced (generator).** `additionalProperties: false`
+  only leaves out the `additional_properties` dict; `from_dict` still ignores
+  unknown keys.
+- **`servers` ignored (generator).** `base_url` is always required.
+- **Packaging (generator).** The generated project depends on `httpx2` without
+  the `http2` extra, and on the build backend `uv_build>=0.13.0,<0.14.0`, which
+  `uv.lock` doesn't pin.
 
-- **Optional fields become `Unset` unions.** `EchoRequest.repeat` is typed
-  `int | Unset = UNSET` and `ReverseRequest.uppercase` is `bool | Unset = UNSET`.
-  Every response field is required, so responses contain no `Unset`.
-- **Defaults in prose (spec).** `repeat` says "(default 1)" only in its
-  `description`. The spec has no `default: 1`, so the generated code can't know
-  the default.
-- **Integer formats and bounds.** `int32`/`int64` with `minimum: 0` all become
-  plain `int`. The generator doesn't check the format, the `minimum` or the
-  vendor extension `x-i6-format: uint32/uint64`; it ignores all three.
-  That's harmless for Python's unbounded `int`, but nothing stops a negative
-  value client-side.
-- **Range missing from the spec.** The server only accepts `repeat` between 1
-  and 100 (`"repeat must be between 1 and 100, got 0"`), but the spec says only
-  `minimum: 0`, with no `maximum`. The spec allows values the server rejects.
-- **`additionalProperties: false`.** The generator respects it by leaving out
-  the `additional_properties` dict it adds to open schemas. But `from_dict`
-  silently ignores unknown keys, so the client doesn't enforce the closed
-  schema.
-- **`sync()` returns `T | None` (generator).** A success call still needs a
-  `None` check, because any undeclared status yields `None`. The example uses
-  `sync_detailed` and checks `status_code` and `parsed`.
+### New with the current spec
 
-### Error typing
+- **Defaults are materialised and always sent (generator).** The models now
+  read:
 
-The spec declares **only `200`** for every operation. It has no 4xx/5xx
-responses and no error schema, so:
+  ```python
+  repeat: int | Unset = 1
+  uppercase: bool | Unset = False
+  ```
 
-- With the default `raise_on_unexpected_status=False`, a 400 comes back as
-  `Response(status_code=400, parsed=None, content=b'{"error":{...}}')`.
-- With `raise_on_unexpected_status=True`, the call raises
-  `i6_api_client.errors.UnexpectedStatus` with `.status_code` and raw
-  `.content` bytes.
-- In both cases no type is generated for the `{"error": {"code", "message"}}`
-  envelope. As the best honest alternative, the example reads the raw bytes as
-  untyped JSON and checks the two fields at runtime (`src/i6_example/error_body.py`).
-  It doesn't hand-write a model. If the spec declared the error responses with
-  a shared error schema, the generator would produce a typed model and the
-  return type would become a union of the success and error models.
-
-### Packaging
-
-- The generated `pyproject.toml` requires the build backend
-  `uv_build>=0.13.0,<0.14.0`. uv fetches that version when it builds the
-  editable member, and `uv.lock` doesn't pin it.
-- The generated project depends on `httpx2` without the `http2` extra. For this
-  platform that's required, so consumers must add `httpx2[http2]` themselves.
+  So `EchoAlphaEchoRequest(message="x").to_dict()` is
+  `{'message': 'x', 'repeat': 1}` and
+  `EchoBetaReverseRequest(text="x", tags=[]).to_dict()` is
+  `{'text': 'x', 'tags': [], 'uppercase': False}`. The client sends the
+  default instead of leaving it to the server. Leaving the field out takes
+  `repeat=UNSET`, which the `int | Unset` type still allows. `from_dict` doesn't
+  apply the default: `EchoAlphaEchoRequest.from_dict({"message": "x"}).repeat`
+  is `UNSET`, not `1`.
+- **`default` response means every non-200 is parsed as `ApiError` JSON
+  (generator).** `_parse_response` no longer has an "unexpected status" branch:
+  it calls `ApiError.from_dict(response.json())` for any status other than
+  200. As a result:
+  - `raise_on_unexpected_status=True` has no effect anymore (the endpoint
+    modules don't even import `errors`). That's why the `UnexpectedStatus`
+    demo was dropped.
+  - A non-JSON error body raises from inside the generated call instead of
+    returning a response. The platform's own HTTP/1.1 rejection is
+    `505` with a `text/plain` body, so the generated `Client` without
+    `httpx_args` fails with
+    `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)`.
+    Its spec says every non-200 is `ApiError`, which that 505 isn't (a
+    **spec/platform mismatch**). A JSON body without `error` would raise
+    `KeyError` the same way.
+- **The success/error union has to be narrowed (generator).** `sync_detailed`
+  returns `Response[ApiError | EchoAlphaEchoResponse]`, and `Response.parsed`
+  is typed `ApiError | EchoAlphaEchoResponse | None` because the generic
+  `Response` always adds `None`. `sync()` is declared
+  `-> ApiError | EchoAlphaEchoResponse | None`, and the `None` can no longer
+  happen. Callers have to use `isinstance(parsed, ApiError)`. `sync()` also
+  drops the status code, so an `ApiError` returned by `sync()` doesn't say
+  whether it was a 400 or a 404.

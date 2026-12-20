@@ -5,25 +5,26 @@
 //! `openapi/i6-api.openapi.json`.
 
 use i6_api_client::apis::configuration::Configuration;
-use i6_api_client::apis::echo_alpha_api::{self, EchoAlphaEchoError};
-use i6_api_client::apis::{Error, ResponseContent, echo_beta_api};
+use i6_api_client::apis::echo_alpha_api;
+use i6_api_client::apis::{Error, echo_beta_api};
 use i6_api_client::models::{EchoAlphaEchoRequest, EchoBetaReverseRequest};
 
-use crate::error_body::read_error_fields;
+use crate::api_error::describe_echo_error;
 use crate::report::{Report, Unreachable, describe_error, payload, unreachable};
 use crate::verify::{ECHO_ALPHA, ECHO_BETA, check_echo, check_reverse, check_served_by};
 
 const ECHO_MESSAGE: &str = "héllo 👋";
-const ECHO_REPEAT: u32 = 3;
+const ECHO_REPEAT: u64 = 3;
 const REVERSE_TEXT: &str = "héllo 👋";
 const REVERSE_TAGS: [&str; 2] = ["demo", "ünïcode"];
-/// The server accepts 1..=100; the spec only says `minimum: 0`, so the
-/// generated `Option<u32>` happily carries 0.
-const INVALID_REPEAT: u32 = 0;
+/// The spec says `minimum: 1, maximum: 100`, but the generated field is a
+/// plain `Option<u64>` with no validation, so 0 can be built and sent; the
+/// server rejects it.
+const INVALID_REPEAT: u64 = 0;
 
 /// Record an `<api>.info` result.
 ///
-/// `echo-alpha.InfoResponse` and `echo-beta.InfoResponse` are identical but
+/// `EchoAlphaInfoResponse` and `EchoBetaInfoResponse` are identical but
 /// generated as two unrelated structs, so the fields are passed one by one.
 fn record_info(report: &mut Report, api: &str, fields: [&str; 3], uptime_ms: u64) {
     let [name, version, instance] = fields;
@@ -53,7 +54,7 @@ async fn check_beta_info(report: &mut Report, config: &Configuration) -> Result<
     Ok(())
 }
 
-/// Call `echo-alpha.echo` with `repeat: 3` and verify the result.
+/// Call `echoAlphaEcho` with `repeat: 3` and verify the result.
 async fn check_echo_call(report: &mut Report, config: &Configuration) -> Result<(), Unreachable> {
     let mut body = EchoAlphaEchoRequest::new(ECHO_MESSAGE.to_owned());
     body.repeat = Some(ECHO_REPEAT);
@@ -71,7 +72,7 @@ async fn check_echo_call(report: &mut Report, config: &Configuration) -> Result<
     Ok(())
 }
 
-/// Call `echo-beta.reverse` with tags and `uppercase: true`; verify it.
+/// Call `echoBetaReverse` with tags and `uppercase: true`; verify it.
 async fn check_reverse_call(
     report: &mut Report,
     config: &Configuration,
@@ -98,31 +99,6 @@ async fn check_reverse_call(
     Ok(())
 }
 
-/// Describe the 400 the generated client hands back for `repeat: 0`.
-///
-/// The spec declares no error responses, so the generated `entity` is
-/// `EchoAlphaEchoError::UnknownValue(serde_json::Value)`: untyped JSON.
-fn error_detail(response: &ResponseContent<EchoAlphaEchoError>) -> (String, Vec<String>) {
-    let status = response.status.as_u16();
-    let mut problems = Vec::new();
-    if response.status != reqwest::StatusCode::BAD_REQUEST {
-        problems.push(format!("expected HTTP 400, got {status}"));
-    }
-    let Some(EchoAlphaEchoError::UnknownValue(value)) = &response.entity else {
-        problems.push(format!("no JSON entity for body {:?}", response.content));
-        return (format!("HTTP {status}, entity=None"), problems);
-    };
-    let Some((code, message)) = read_error_fields(value) else {
-        problems.push(format!("no error envelope in {value}"));
-        return (format!("HTTP {status}"), problems);
-    };
-    let detail = format!(
-        "HTTP {status}, error.code={code:?}, error.message={message:?}, \
-         entity=UnknownValue(serde_json::Value)"
-    );
-    (detail, problems)
-}
-
 /// Send `repeat: 0` and read the 400 through `Error::ResponseError`.
 async fn check_error(report: &mut Report, config: &Configuration) -> Result<(), Unreachable> {
     let step = "error via Error::ResponseError";
@@ -130,7 +106,7 @@ async fn check_error(report: &mut Report, config: &Configuration) -> Result<(), 
     body.repeat = Some(INVALID_REPEAT);
     match echo_alpha_api::echo_alpha_echo(config, body).await {
         Err(Error::ResponseError(response)) => {
-            let (detail, problems) = error_detail(&response);
+            let (detail, problems) = describe_echo_error(&response, 400);
             report.record(step, &format!("repeat=0 -> {detail}"), &problems);
         }
         Err(error) => {

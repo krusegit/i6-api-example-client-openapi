@@ -38,7 +38,7 @@ cargo test                          # unit tests, no network needed
 ```
 
 `cargo xtask` is a Cargo alias (`.cargo/config.toml`) for the `xtask` workspace
-member, so the tooling is plain Rust as well. No shell scripts are involved.
+member: the tooling is plain Rust, with no shell scripts.
 
 The proxy URL comes from `--proxy`, then the `I6_PROXY_URL` environment
 variable, then `http://127.0.0.1:8080`.
@@ -47,8 +47,9 @@ variable, then `http://127.0.0.1:8080`.
 `echo-beta` (`info`, `reverse` with tags and `uppercase: true`). It checks the
 results (repetition, reversal by Unicode scalar value, then uppercasing,
 scalar-value `char_count`, and `served_by`/`name` matching the API) and prints
-one line per check. Then it sends `repeat: 0` and shows how the HTTP 400 and
-its `{"error": {"code", "message"}}` body look through the generated client.
+one line per check. Then it sends `repeat: 0`, which the generated types allow
+but the server rejects, and decodes the HTTP 400 into the generated `ApiError`
+model (`{"error": {"code", "message"}}`).
 It exits with 0 if every check passed. It exits with 1 if any check failed or
 the proxy can't be reached. In that case it prints a one-line message, with no
 panic and no backtrace. Bad arguments exit with 2.
@@ -83,38 +84,64 @@ users get the generator with nothing but Cargo and a JRE, with no Node.js
 wrapper.
 
 Crates (exact versions in `Cargo.lock`): reqwest 0.13.5 (hyper 1.13.1,
-h2 0.4.21), tokio 1.54.2, serde_json 1.0.157. The xtask also uses sha2 0.11.3
-and ureq 3.6.0 (rustls, only for the HTTPS jar download).
+h2 0.4.21), tokio 1.54.2, serde_json 1.0.157 (tests only). The xtask also uses
+sha2 0.11.3 and ureq 3.6.0 (rustls, only for the HTTPS jar download).
 
-### Progenitor was tried first and rejects the document
+### Why not progenitor
 
-[progenitor](https://github.com/oxidecomputer/progenitor) 0.17.1 is the most
-popular Rust-native generator. It only accepts OpenAPI 3.0.x, and the
-platform serves `"openapi": "3.1.0"`. All three ways of using it fail on the
-unmodified snapshot:
+[progenitor](https://github.com/oxidecomputer/progenitor) 0.17.1 (the latest
+release) is the most popular Rust-native generator and would remove the Java
+requirement. It was tried on both versions of the document and can't be used
+with either.
 
-- `cargo progenitor` (cargo-progenitor 0.17.1):
-  `Error: unexpected or unhandled format in the OpenAPI document invalid version: 3.1.0`
+**Current document (OpenAPI 3.0.3).** All three ways of running it panic on
+the unmodified snapshot:
+
+- `cargo progenitor -i ../openapi/i6-api.openapi.json -o … -n i6-api-client -v 0.1.0`
+  (cargo-progenitor 0.17.1, both `--interface positional` and `builder`):
+  ```text
+  thread 'main' panicked at …/progenitor-impl-0.17.1/src/method.rs:1202:9:
+  assertion failed: response_types.len() <= 1
+  ```
 - `progenitor::generate_api!("…/i6-api.openapi.json")`:
-  `error: generation error for spec.json: unexpected or unhandled format in the OpenAPI document invalid version: 3.1.0`
-- `build.rs` with `progenitor::Generator::build(&GenerationSettings::default(), &spec)`:
-  the `openapiv3` 2.2.0 crate parses the document without complaint, but
-  `Generator::build` returns the same `invalid version: 3.1.0` error.
+  ```text
+  error: proc macro panicked
+    = help: message: assertion failed: response_types.len() <= 1
+  ```
+- `build.rs` with `Generator::build(&GenerationSettings::default(), &spec)`
+  followed by `generate_sdk()` (the recipe from progenitor's README): the same
+  panic at `method.rs:1202:9`.
 
-The check is `validate_openapi_spec_version` in progenitor-impl, which only
-accepts versions starting with `3.0.`. The rules of this repository don't
-allow patching the snapshot (for example relabelling it as 3.0.3), so
-progenitor can't be used. For the record, a throw-away copy relabelled as
-`3.0.3` (not used here) does generate and compile with `generate_api!`, so the
-dotted schema names and operationIds are not what blocks progenitor. The
-version string is. Separately, on a stable toolchain `cargo progenitor` panics
-after generating:
+The cause is a progenitor limitation, not invalid OpenAPI. Every operation
+declares `200` (its own response schema) plus `default` (the shared
+`ApiError`). progenitor counts a `default` response as a candidate for
+*both* the success type and the error type (`is_success_or_default` and
+`is_error_or_default` in `progenitor-impl`). It only drops `default` from the
+success side when the success response is the range `2XX`. With `200` and
+`default` there are two different success types, and the code that would
+build an enum for that is a `TODO` guarded by `assert!`. No
+`GenerationSettings` option changes this.
+
+A throw-away copy (in a temp directory, not used here) that replaced
+`default` with `4XX` and `5XX` responses of the same `ApiError` schema
+generates fine. That is what the platform could publish to support
+progenitor. In that copy, progenitor and typify gave typed errors
+(`Result<ResponseValue<types::EchoAlphaEchoResponse>, Error<types::ApiError>>`),
+`repeat: NonZeroU64` defaulting to 1 (0 can't be built; `maximum: 100` isn't
+enforced), validated newtypes for `message`/`text` (10000 characters) and
+each tag (256 characters; `maxItems` isn't enforced), `uppercase: bool`
+defaulting to false, `deny_unknown_fields` on every struct, and `i64` (not
+`u64`) for `int64` with `minimum: 0`.
+
+**First document (OpenAPI 3.1.0)**, now resolved: progenitor accepts only
+3.0.x and rejected it with
+`unexpected or unhandled format in the OpenAPI document invalid version: 3.1.0`.
+
+Separately, on a stable toolchain `cargo progenitor` asks rustfmt for
+nightly-only options and panics with
 `called Result::unwrap() on an Err value: Unstable("wrap_comments, normalize_doc_attributes")`,
-because it asks rustfmt for nightly-only options.
-
-openapi-generator is the next most widely used choice that reads 3.1. Its
-`rust` generator is marked "stable", but it warns that 3.1 support is beta
-(see below).
+so the static-crate route needs a nightly rustfmt even once the panic above is
+fixed.
 
 ### Generator options
 
@@ -124,8 +151,11 @@ openapi-generator is the next most widely used choice that reads 3.1. Its
 ```yaml
 packageName: i6-api-client      # default crate name is `openapi`
 reqwestDefaultFeatures: ""      # default pulls in native-tls; the proxy is plain h2c
-preferUnsignedInt: true         # `minimum: 0` integers become u32/u64 instead of i32/i64
+preferUnsignedInt: true         # `minimum` >= 0 integers become u64 instead of i64
 ```
+
+`bestFitInt: true` ("Use best fitting integer type where minimum or maximum
+is set") was tried and changes nothing: the explicit `format: int64` wins.
 
 ### Why the generated code is committed
 
@@ -148,11 +178,9 @@ HTTP/1.1 request gets `505 HTTP Version Not Supported`.
   `reqwest::Client::new()`, so out of the box every call fails:
   `Err(ResponseError(ResponseContent { status: 505, content: "This server only speaks HTTP/2 with prior knowledge (h2c). …", entity: None }))`,
   displayed as `error in response: status code 505 HTTP Version Not Supported`.
-- `ClientBuilder::http2_prior_knowledge()` needs reqwest's `http2` feature.
-  The generated `Cargo.toml` enables only `json`, `multipart`, `query` and
-  `form`, so the example adds `reqwest = { default-features = false, features = ["http2"] }`
-  itself. Cargo's feature unification then turns it on for the generated
-  crate too.
+- `ClientBuilder::http2_prior_knowledge()` needs reqwest's `http2` feature,
+  which the generated `Cargo.toml` doesn't enable (only `json`, `multipart`,
+  `query`, `form`). The example's own reqwest dependency adds it.
 - The generated `Configuration` has a public `client` field, which is the
   supported hook (see `i6-example/src/proxy.rs`):
 
@@ -161,131 +189,112 @@ let client = reqwest::Client::builder().http2_prior_knowledge().timeout(TIMEOUT)
 let config = Configuration { base_path: proxy.trim_end_matches('/').to_owned(), client, ..Configuration::default() };
 ```
 
-`..Configuration::default()` still builds (and drops) an unused HTTP/1.1
-client, because the generated crate has no constructor that takes a client.
+`..Configuration::default()` still builds and drops an unused HTTP/1.1 client:
+there is no constructor that takes a client.
 
 ## Snapshot format
 
-The proxy serves compact JSON. `cargo xtask fetch-spec` stores it
-pretty-printed with `serde_json` (`preserve_order` keeps keys in the order
-served, `to_vec_pretty` indents by two spaces) plus a trailing newline. It
-writes raw UTF-8 bytes with LF line endings. The result is byte-identical to
-Python's `json.dumps(doc, indent=2, ensure_ascii=False) + "\n"`, so every
-language here writes the same file. Running it against an unchanged platform
-reproduces the committed snapshot byte for byte (`cmp` reports no difference).
+`cargo xtask fetch-spec` re-serialises the served JSON with `serde_json`
+(`preserve_order`, `to_vec_pretty`: two-space indent) plus a trailing newline,
+as raw UTF-8 with LF line endings. That is byte-identical to Python's
+`json.dumps(doc, indent=2, ensure_ascii=False) + "\n"`, so every language here
+writes the same file; against an unchanged platform `cmp` reports no
+difference.
 
-## Findings: what the unified OpenAPI document does to openapi-generator (rust)
+## Findings: what the OpenAPI document does to openapi-generator (rust)
 
-Generation succeeds, but with **41 warnings**. 35 come from the document and
-6 from the generator itself.
+After the platform's revision (OpenAPI 3.0.3, undotted names, a shared
+`ApiError` `default` response, constraints, defaults, descriptions):
 
-### Generator warnings (verbatim)
+### Resolved
 
-- From the 3.1 version, once:
-  `WARN o.o.codegen.DefaultCodegen - OpenAPI 3.1 support is still in beta. To report an issue related to 3.1 spec, please kindly open an issue in the Github repo: https://github.com/openAPITools/openapi-generator.`
-- From the dotted names, 34 times. Every schema name and operationId
-  containing `<api>.` is first mangled into a path-like identifier, then
-  renamed:
-  `WARN o.o.c.languages.AbstractRustCodegen - echo_alpha/echo_request cannot be used as a model file name. Renamed to echo_alpha_echo_request`,
-  `… echo_alpha/echo_request cannot be used as a field/variable name. Renamed to echo_alpha_echo_request`,
-  `… echo_alpha/echo cannot be used as a method name. Renamed to echo_alpha_echo`
-  (the same for every schema and operation). A copy with undotted names gives
-  none of these.
-- Generator noise, 6 times, independent of the document (it also appears with
-  undotted names):
-  `WARN o.o.c.languages.AbstractRustCodegen - ApplicationJson cannot be used as a model name. Renamed to ApplicationSlashJson`.
-- No `servers` entry:
-  `'host' (OAS 2.0) or 'servers' (OAS 3.0) not defined in the spec. Default to [http://localhost] for server URL [http://localhost/]`.
-  The generated `Configuration::default().base_path` is `http://localhost`,
-  so a base URL always has to be set by hand.
+- **Warnings.** The 3.1 warning (`OpenAPI 3.1 support is still in beta …`)
+  and all 34 rename warnings caused by dotted names
+  (`echo_alpha/echo_request cannot be used as a model file name. Renamed to …`)
+  are gone.
+- **Typed errors.** Each operation's error enum now has a typed variant:
+  `pub enum EchoAlphaEchoError { DefaultResponse(models::ApiError), UnknownValue(serde_json::Value) }`.
+  There is one shared `models::ApiError { error: Box<models::ApiErrorBody> }`
+  and one `models::ApiErrorBody { code: String, message: String }`. The
+  example matches `Error::ResponseError(ResponseContent { entity: Some(EchoAlphaEchoError::DefaultResponse(api_error)), .. })`
+  and reads `api_error.error.code`/`.message` (`i6-example/src/api_error.rs`).
+  The untyped `serde_json::Value` lookup is gone. Live output:
+  ``HTTP 400, error.code="bad_request", error.message="invalid request body at `repeat`: must be at least 1, got 0", entity=DefaultResponse(ApiError)``.
+- **Descriptions.** The generated crate's `Cargo.toml` `description`, file
+  headers and `README.md` now carry `info.description` instead of
+  "No description provided". Every operation function has its description as
+  a doc comment, for example
+  ``/// Returns `message` concatenated `repeat` times (no separator).``
+- **Names** are unchanged but no longer come from renaming around warnings:
+  `EchoAlphaEchoRequest` → `models::EchoAlphaEchoRequest`, `echoAlphaEcho` →
+  `echo_alpha_api::echo_alpha_echo` (error enum `EchoAlphaEchoError`), tag
+  `echo-alpha` → module `apis::echo_alpha_api`.
 
-### Naming
+### Remaining
 
-| Spec | Generated |
-| --- | --- |
-| schema `echo-alpha.EchoRequest` | `i6_api_client::models::EchoAlphaEchoRequest` (file `models/echo_alpha_echo_request.rs`) |
-| schemas `echo-alpha.EchoResponse`, `echo-alpha.InfoResponse` | `EchoAlphaEchoResponse`, `EchoAlphaInfoResponse` |
-| schemas `echo-beta.InfoResponse`, `ReverseRequest`, `ReverseResponse` | `EchoBetaInfoResponse`, `EchoBetaReverseRequest`, `EchoBetaReverseResponse` |
-| tag `echo-alpha` | module `i6_api_client::apis::echo_alpha_api` (docs: `EchoAlphaApi`) |
-| operationId `echo-alpha.echo` | `echo_alpha_api::echo_alpha_echo(&Configuration, EchoAlphaEchoRequest)`, error enum `EchoAlphaEchoError` |
-| operationId `echo-beta.reverse` | `echo_beta_api::echo_beta_reverse(&Configuration, EchoBetaReverseRequest)` |
-| request body parameter | named after the schema: `echo_alpha_echo_request` |
-
-- **Stutter (spec + generator).** The API name appears in the module (from
-  the tag) and again in the function (from the operationId):
-  `echo_alpha_api::echo_alpha_echo`. No generator option shortens it.
-- **Duplicate info schemas (spec).** `echo-alpha.InfoResponse` and
-  `echo-beta.InfoResponse` are identical, but they become two unrelated structs
-  with no shared trait. `i6-example/src/scenario.rs` passes their fields one by
-  one to a shared `record_info`.
-
-### Types and validation
-
-- **Integers.** By default the generator ignores `minimum: 0` and the vendor
-  extension `x-i6-format: uint32/uint64`: `int32` becomes `i32` and `int64`
-  becomes `i64`, so `repeat: Some(-1)` compiles. With the documented option
-  `preferUnsignedInt: true` (used here) they become `u32`
-  (`repeat`, `repeated`) and `u64` (`uptime_ms`, `char_count`). The
-  `x-i6-format` extension is never read.
-- **Range missing from the spec.** The server only accepts `repeat` between 1
-  and 100 (`"repeat must be between 1 and 100, got 0"`), but the spec only
-  says `minimum: 0`, with no `maximum`. `Option<u32>` accepts 0 and 101, and
-  the generated code does no validation.
-- **Defaults in prose (spec).** `repeat` says "(default 1)" only in its
-  `description`, and `uppercase` documents no default at all. Optional fields
-  become `Option<T>` with `skip_serializing_if = "Option::is_none"`
-  (`repeat: Option<u32>`, `uppercase: Option<bool>`). The generated `new()`
-  takes only required fields, so optional fields are set by mutating the
-  struct afterwards. All response fields are required, so responses have no
-  `Option`s.
-- **`additionalProperties: false` is ignored.** The models have no
-  `#[serde(deny_unknown_fields)]`, so unknown response fields are silently
-  dropped.
-- Models also derive `Default`, so `EchoAlphaEchoRequest::default()` (empty
-  `message`) compiles even though `message` is required.
-
-### Error typing
-
-The spec declares **only `200`** for every operation. It has no 4xx/5xx
-responses and no error schema, so:
-
-- For every operation, the generator emits an error enum with a single variant:
-  `pub enum EchoAlphaEchoError { UnknownValue(serde_json::Value) }`.
-- A 400 comes back as
-  `Err(Error::ResponseError(ResponseContent { status: 400, content: "{\"error\":{…}}", entity: Some(EchoAlphaEchoError::UnknownValue(value)) }))`.
-  `entity` is `None` when the body isn't JSON (for example the text/plain 505).
-- `Display` of that error is `error in response: status code 400 Bad Request`,
-  which drops the server's message.
-- As the best honest alternative, the example looks up `/error/code` and
-  `/error/message` in the untyped `serde_json::Value` with `Value::pointer`
-  (`i6-example/src/error_body.rs`). It doesn't hand-write a struct. If the spec
-  declared the error responses with a shared error schema, the enum would gain
-  a typed variant (for example `Status400(ErrorResponse)`).
-
-### Generated crate quality
-
-- **Clippy.** With default lints, clippy reports 11 `needless_return`
-  warnings: `return Self::Json;` in `apis/mod.rs` and
-  `ContentType::Text => return Err(…)` in every operation. With
-  `clippy::pedantic`, there are also `must_use_candidate` (8),
-  `doc_markdown` (7, one of them a bare URL), `uninlined_format_args` (5),
-  `missing_errors_doc` (4) and `redundant_else` (1). The generated `lib.rs` only allows
-  `unused_imports` and `clippy::too_many_arguments`.
-- **rustfmt.** The output is not rustfmt-formatted: `cargo fmt --check`
-  reports 43 diff hunks (trailing whitespace in the file headers, blank lines,
-  long lines).
-- **Cargo manifest.** The generated `Cargo.toml` has no `[lints]` table and no
-  option to add one. If the consuming workspace defines `[workspace.lints]`,
-  cargo warns about the path dependency on every build
-  (`missing [lints] to inherit [workspace.lints]`,
-  `cargo::missing_lints_inheritance`), even when the crate isn't a workspace
-  member. That's why lints are set per package here instead. The manifest
-  also says `edition = "2021"`, `license = "Unlicense"` with the comment
+- **Generator noise (generator).** The only warnings left are 10 lines of
+  `WARN o.o.c.languages.AbstractRustCodegen - ApplicationJson cannot be used as a model name. Renamed to ApplicationSlashJson`
+  (6 before; the `default` responses add more `application/json` entries).
+- **Relative server URL (spec + generator).** `servers: [{"url": "/"}]` still
+  logs `'host' (OAS 2.0) or 'servers' (OAS 3.0) not defined in the spec. Default to [http://localhost] for server URL [http://localhost/]`.
+  `Configuration::default().base_path` stays `http://localhost`, and the
+  generated README still says "All URIs are relative to *http://localhost*".
+  A relative URL can't give a client its host, so the proxy URL always has to
+  be set (`i6-example/src/proxy.rs`).
+- **Stutter (spec + generator).** The module is named after the tag and the
+  function after the operationId: `echo_alpha_api::echo_alpha_echo`.
+- **Duplicate info schemas (spec).** `EchoAlphaInfoResponse` and
+  `EchoBetaInfoResponse` are still identical, unrelated structs with no shared
+  trait. `i6-example/src/scenario.rs` passes their fields one by one.
+- **Constraints are not enforced (generator).** `minimum: 1`, `maximum: 100`,
+  `maxLength: 10000`, `maxItems: 100` and `items.maxLength: 256` are
+  ignored. `repeat` is a plain `Option<u64>`, `message`/`text` are `String`,
+  and `tags` is `Vec<String>`. That's why `repeat: 0` can still be built and
+  sent, and the server answers 400. The only client-side guarantee is
+  non-negativity, and only with `preferUnsignedInt`.
+- **Defaults are ignored (generator).** `repeat` (`default: 1`) and
+  `uppercase` (`default: false`) are `Option<u64>`/`Option<bool>`, `new()`
+  sets them to `None`, and `None` is not serialised. The server applies the
+  defaults. The example applies `default: false` itself when it computes the
+  expected reversal.
+- **`additionalProperties: false` is ignored (generator).** No
+  `#[serde(deny_unknown_fields)]` anywhere, including `ApiError`. Models also
+  derive `Default`, so `EchoAlphaEchoRequest::default()` (empty required
+  `message`) compiles.
+- **Error `Display` (generator)** is still
+  `error in response: status code 400 Bad Request`, which drops the message.
+- **`Box` in the error model (generator).** `ApiError.error` is
+  `Box<models::ApiErrorBody>` (the `avoidBoxedModels` option would remove it).
+- **Manifest (spec + generator).** `license = "Unlicense"` with the comment
   "Override this license by providing a License Object in the OpenAPI" (the
-  document has no `info.license`), and `authors = ["OpenAPI Generator team and contributors"]`.
-  It depends on `serde_repr` (only an `extern crate`), `url` and
-  `percent-encoding`, and enables reqwest's `multipart`/`query`/`form`, none of
-  which this API needs.
-- **Extra files.** The output includes `git_push.sh`, `.travis.yml`, `docs/*.md`
-  and a `README.md` that says "All URIs are relative to *http://localhost*".
-  They are committed as generated and not used.
+  document still has no `info.license`), plus `edition = "2021"`,
+  `authors = ["OpenAPI Generator team and contributors"]`, no `[lints]`
+  table, and dependencies this API doesn't need (`serde_repr`, `url`,
+  `percent-encoding`, reqwest `multipart`/`query`/`form`). Because there is no
+  `[lints]` table, cargo warns `missing [lints] to inherit [workspace.lints]`
+  (`cargo::missing_lints_inheritance`) whenever the consuming workspace has
+  `[workspace.lints]`, even for a non-member path dependency. That's why lints
+  are set per package here.
+- **Clippy and rustfmt (generator).** With default lints, clippy reports 11
+  `needless_return` warnings (`return Self::Json;` in `apis/mod.rs` and
+  `ContentType::Text => return Err(…)` in every operation), so the crate fails
+  `-D warnings`. With `clippy::pedantic` there are also `must_use_candidate`
+  (10), `doc_markdown` (10), `uninlined_format_args` (5),
+  `missing_errors_doc` (4) and `redundant_else` (1). The output isn't
+  rustfmt-formatted: `cargo fmt --check` reports 47 diff hunks. The crate sits
+  outside the workspace, so neither tool touches it (see [Layout](#layout)).
+- **Extra files (generator).** `git_push.sh`, `.travis.yml`, `docs/*.md` and
+  a `README.md` are committed as generated and not used.
+
+### New
+
+- **Integer width got worse in Rust (spec + generator).** The u32 fields are
+  now `format: int64, minimum: 0, maximum: 4294967295` (previously
+  `format: int32, minimum: 0`). openapi-generator picks the type from
+  `format` alone and never reads `x-i6-format`. As a result, `repeated` went
+  from `u32` to `u64` and `repeat` from `Option<u32>` to `Option<u64>` with
+  `preferUnsignedInt`; without the option, both are `i64`. `bestFitInt`
+  doesn't narrow them either.
+- **progenitor now panics instead of rejecting the version (generator).** See
+  [Why not progenitor](#why-not-progenitor). Using `4XX`/`5XX` ranges instead
+  of `default` would make the document usable with progenitor.

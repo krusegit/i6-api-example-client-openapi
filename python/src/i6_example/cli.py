@@ -11,7 +11,7 @@ import io
 import sys
 
 import httpx2
-from i6_api_client import Client, errors
+from i6_api_client import Client
 
 from i6_example.proxy import add_proxy_argument, h2c_httpx_args
 from i6_example.scenario import Report, run
@@ -19,7 +19,7 @@ from i6_example.scenario import Report, run
 TIMEOUT_SECONDS = 10.0
 
 
-def make_client(proxy: str, *, raise_on_unexpected_status: bool = False) -> Client:
+def make_client(proxy: str) -> Client:
     """Build a generated ``Client`` that speaks HTTP/2 with prior knowledge.
 
     The generated client builds its ``httpx2.Client`` lazily and forwards
@@ -30,7 +30,6 @@ def make_client(proxy: str, *, raise_on_unexpected_status: bool = False) -> Clie
         base_url=proxy,
         timeout=httpx2.Timeout(TIMEOUT_SECONDS),
         httpx_args=h2c_httpx_args(),
-        raise_on_unexpected_status=raise_on_unexpected_status,
     )
 
 
@@ -57,11 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"i6-example: proxy {proxy} (HTTP/2 cleartext, prior knowledge)", flush=True)
     report = Report()
     try:
-        with (
-            make_client(proxy) as client,
-            make_client(proxy, raise_on_unexpected_status=True) as strict_client,
-        ):
-            run(report, client, strict_client)
+        with make_client(proxy) as client:
+            run(report, client)
     except httpx2.TransportError as exc:
         print(
             f"i6-example: cannot reach the i6 proxy at {proxy}: {exc}\n"
@@ -69,8 +65,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    except (httpx2.HTTPError, errors.UnexpectedStatus, ValueError, KeyError) as exc:
-        # ValueError/KeyError: a 200 body the generated from_dict could not decode.
+    except (httpx2.HTTPError, ValueError, KeyError) as exc:
+        # ValueError/KeyError: a body the generated code could not decode. With a
+        # `default` response every non-200 is parsed as ApiError JSON, so a
+        # non-JSON error body surfaces as json.JSONDecodeError (a ValueError).
         print(f"i6-example: unexpected failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     total = report.passed + report.failed

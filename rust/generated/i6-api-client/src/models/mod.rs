@@ -1,3 +1,7 @@
+pub mod api_error;
+pub use self::api_error::ApiError;
+pub mod api_error_body;
+pub use self::api_error_body::ApiErrorBody;
 pub mod echo_alpha_echo_request;
 pub use self::echo_alpha_echo_request::EchoAlphaEchoRequest;
 pub mod echo_alpha_echo_response;

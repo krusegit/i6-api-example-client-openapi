@@ -45,7 +45,8 @@ dotnet format --verify-no-changes
   hints and usage telemetry (`KIOTA_CLI_TELEMETRY_OPTOUT=true`).
 - **i6-example** (`src/I6Example.Cli`): `i6-example [--proxy URL]`. It calls `echo-alpha` info and
   echo (repeat 3), then `echo-beta` info and reverse (with tags and `uppercase: true`), and checks
-  the answers. Then it sends `repeat: 0` to show how an HTTP 400 surfaces. Exit codes: `0` when
+  the answers. Then it sends `repeat: 0` and catches the generated `ApiError` exception (HTTP 400)
+  with its decoded `error.code` and `error.message`. Exit codes: `0` when
   every check passed, `1` when a check failed or the platform answered unexpectedly, `2` for a
   bad command line, `3` when the proxy cannot be reached. If the platform is down, the app prints
   one line instead of a stack trace.
@@ -86,7 +87,7 @@ http.DefaultRequestVersion = HttpVersion.Version20;
 http.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;  // http:// + exact 2.0 = h2c prior knowledge
 var adapter = new DefaultRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: http)
 {
-    BaseUrl = "http://127.0.0.1:8080",                               // the document has no `servers`
+    BaseUrl = "http://127.0.0.1:8080",                               // `servers` is only "/"; see Findings
 };
 ```
 
@@ -109,56 +110,76 @@ diagnostics.
 
 ## Findings: what the unified document does to Kiota
 
-Spec issues (fixable in the platform's document):
+The first version of the document (OpenAPI 3.1, dotted names such as `echo-alpha.EchoRequest`,
+no `servers`, no error responses) caused a number of problems. The platform has since changed
+the document to OpenAPI 3.0.3, with PascalCase schema names (`EchoAlphaEchoRequest`), camelCase
+operationIds (`echoAlphaEcho`), `servers: [{"url": "/"}]`, a shared `default` → `ApiError`
+response on every operation, constraints and defaults, and summaries/descriptions. Findings
+against the current document follow.
 
-1. **No `servers` entry.** Kiota warns twice on every run:
-   - `OpenAPI warning: #/ - A servers entry (v3) or host + basePath + schemes properties (v2) was not present in the OpenAPI description. The root URL will need to be set manually with the request adapter.`
-   - `No server url found in the OpenAPI document. The base url will need to be set when using the client.`
+### Resolved
 
-   As a result, `I6ApiClient` has no default base URL, and `RequestAdapter.BaseUrl` must be set
-   by hand.
-2. **No error responses declared.** Only `"200"` is declared, so Kiota generates no error model
-   and passes `default` as the error mapping. A 400 surfaces as a bare
-   `Microsoft.Kiota.Abstractions.ApiException`:
-   `The server returned an unexpected status code and no error factory is registered for this code: 400`.
-   That exception carries the status code and headers but not the body. The app reads the body
-   through Kiota's `BodyInspectionHandlerOption` and parses `{"error":{code,message}}` with
-   `System.Text.Json` (`ErrorBody.cs`) because there is no generated type to use. Declaring
-   `4XX`/`5XX`/`default` responses with an error schema would give a typed exception class.
-3. **`repeat` constraints don't match the server.** The document says `minimum: 0` with
-   "default 1" only in prose (no `default`, no `maximum`). The server rejects `0` with
-   `repeat must be between 1 and 100, got 0`. Kiota ignores `minimum`/`maximum` anyway, so this
-   affects documentation only.
-4. **Unsigned integers are declared as signed formats.** `uint32` and `uint64` appear as
-   `format: int32` and `int64` with `minimum: 0` plus a custom `x-i6-format`. Kiota maps them to
-   `int?` and `long?` and ignores `minimum` and `x-i6-format`. Values above `int.MaxValue` or
-   `long.MaxValue` would not fit.
-5. **Operations have no `summary` or `description`.** The generated `GetAsync`/`PostAsync`
-   methods get no `<summary>` doc comment. Only the request bodies have descriptions.
-6. **Identical `echo-alpha.InfoResponse` and `echo-beta.InfoResponse`** become two unrelated
-   classes, `Models.EchoAlpha.InfoResponse` and `Models.EchoBeta.InfoResponse`. A file that
-   imports both model namespaces must qualify `InfoResponse` or use aliases (the app uses
-   `using EchoAlphaModels = …`).
+1. **Error responses are typed now.** The shared `default` response becomes
+   `Models.ApiError : Microsoft.Kiota.Abstractions.ApiException, IParsable`, with property
+   `ApiErrorBody? Error` (`Code`, `Message`). Every operation maps it as
+   `{ "XXX", ApiError.CreateFromDiscriminatorValue }`, which covers any 4XX/5XX status. The doc
+   comment says `When receiving a 4XX or 5XX status code`. The `error` property does not clash
+   with any `ApiException` member, so it is not renamed. The app catches `ApiError` directly
+   (`ErrorDemo.cs`, `ErrorMappingTests`). The earlier workaround, Kiota's
+   `BodyInspectionHandlerOption` plus a hand-parsed `JsonDocument`, has been removed.
+2. **Only one of the two `servers` warnings is left.** `No server url found in the OpenAPI document. The base url will need to be set when using the client.`
+   is gone. The other warning remains (see below).
+3. **Unsigned integers fit.** `uint32` and `uint64` are now `format: int64` with
+   `minimum: 0` (and `maximum: 4294967295` for u32). Kiota generates `long?`, which holds every
+   u32 value. u64 values above `long.MaxValue` still cannot be represented, but OpenAPI has no
+   standard unsigned format.
+4. **The `repeat` contract matches the server** (`minimum: 1`, `maximum: 100`, `default: 1`).
+   Kiota uses the defaults: `EchoAlphaEchoRequest()` sets `Repeat = 1L`, and
+   `EchoBetaReverseRequest()` sets `Uppercase = false`.
+5. **Operations have documentation.** `GetAsync`/`PostAsync` now get a `<summary>`. Kiota uses
+   the operation `description` there and drops `summary` and `info.description`, which appear
+   nowhere in the generated code.
+6. **No more ambiguous model names.** All models live in one namespace,
+   `I6Example.Client.Generated.Models`: `EchoAlphaEchoRequest`, `EchoAlphaEchoResponse`,
+   `EchoAlphaInfoResponse`, `EchoBetaInfoResponse`, `EchoBetaReverseRequest`,
+   `EchoBetaReverseResponse`, `ApiError` and `ApiErrorBody`. The namespace aliases the app needed
+   before have been removed.
 
-Generator behaviour (Kiota's design, not the document):
+### Remaining (document)
 
-7. **Required properties are still nullable.** Every property, `required` or not, is generated as
-   `string?`, `int?`, `long?` or `List<string>?` with a public setter, so callers must null-check
-   fields that the document guarantees.
-8. **Naming.** The dotted schema names map cleanly: `echo-alpha.EchoRequest` becomes
-   `I6Example.Client.Generated.Models.EchoAlpha.EchoRequest`, and similarly for `EchoBeta`. Kiota
-   for C# derives its API surface from paths, not operationIds, so `echo-alpha.echo` and the tags
-   have no effect. The calls are `client.EchoAlpha.Echo.PostAsync(...)`,
-   `client.EchoAlpha.Info.GetAsync()`, `client.EchoBeta.Reverse.PostAsync(...)` and
-   `client.EchoBeta.Info.GetAsync()`, with builders such as
-   `I6Example.Client.Generated.EchoAlpha.Echo.EchoRequestBuilder`. The simple name `EchoAlpha` is
-   used three ways: a builder namespace, a models namespace and a client property.
-   `EchoRequestBuilder` (the builder for the `/echo` path) sits next to the unrelated model
-   `EchoRequest`.
-9. **Cosmetic issues.** Generated classes are stamped `[GeneratedCode("Kiota", "1.0.0")]` even
-   though Kiota 1.40.0 generated them. Doc comments describe paths with backslashes (for example
-   `operations under \echo-alpha\echo`). Every file carries `#pragma warning disable CS0618` and
-   `#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER` nullable blocks.
-10. **Lock file path.** `Generated/kiota-lock.json` records the description as a relative path
+7. **A relative server URL still counts as "no servers".** Kiota warns on every run:
+   `OpenAPI warning: #/ - A servers entry (v3) or host + basePath + schemes properties (v2) was not present in the OpenAPI description. The root URL will need to be set manually with the request adapter.`
+   `I6ApiClient` still sets no default base URL, so `RequestAdapter.BaseUrl` must be set by hand.
+   That is unavoidable here because the proxy address is chosen at deploy time. The warning could
+   be silenced with `--disable-validation-rules NoServerEntry`, but this example keeps it visible.
+8. **Kiota does not use `ApiError.Message`.** The generated class overrides `Message` with
+   `base.Message`, so it reads `Exception of type 'I6Example.Client.Generated.Models.ApiError' was thrown.`.
+   The human-readable text lives in the nested `error.message`. Kiota can promote only a
+   top-level string property (via `x-ms-primary-error-message`), so the nested envelope forces
+   callers to read `e.Error?.Message`.
+
+### Remaining (generator behaviour)
+
+9. **Constraints are not enforced on the client.** `minimum`, `maximum`, `maxLength`,
+   `maxItems` and `x-i6-format` appear only in doc comments, if at all. `Repeat` is a plain
+   `long?`, so the 400 demo can still send `repeat: 0`, and the server rejects it with
+   ``invalid request body at `repeat`: must be at least 1, got 0``.
+10. **Required properties are still nullable.** Every property is `string?`, `long?`, `bool?`,
+    `List<string>?` or `ApiErrorBody?` with a public setter, `required` or not.
+11. **Naming.** Kiota for C# derives the API surface from paths, so operationIds
+    (`echoAlphaEcho`) and tags have no effect. The calls are still
+    `client.EchoAlpha.Echo.PostAsync(...)`, `client.EchoAlpha.Info.GetAsync()`,
+    `client.EchoBeta.Reverse.PostAsync(...)` and `client.EchoBeta.Info.GetAsync()`, with builders
+    in path namespaces such as `I6Example.Client.Generated.EchoAlpha.Echo.EchoRequestBuilder`.
+    `EchoAlpha` still appears as a builder namespace (`I6Example.Client.Generated.EchoAlpha`), as
+    the client property `I6ApiClient.EchoAlpha`, and as the model-name prefix (`EchoAlpha…`). The
+    three no longer collide because the models sit in `…Generated.Models`. The two identical info
+    schemas remain two classes, `EchoAlphaInfoResponse` and `EchoBetaInfoResponse`, which is
+    expected because each API owns its own.
+12. **Cosmetic issues.** Generated classes are stamped `[GeneratedCode("Kiota", "1.0.0")]` even
+    though Kiota 1.40.0 generated them. Doc comments describe paths with backslashes (for example
+    `operations under \echo-alpha\echo`). Every file carries `#pragma warning disable CS0618` and
+    `#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER` nullable blocks.
+13. **Lock file path.** `Generated/kiota-lock.json` records the description as a relative path
     (`../../../../openapi/i6-api.openapi.json`). Kiota computes this path itself, so a Windows run
     may write backslashes and show a diff. This has not been tested on Windows.
