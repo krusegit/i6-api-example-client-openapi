@@ -6,8 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "echo-alpha-client",
     "echo-beta-client",
-    # The generated clients depend on plain httpx2; h2c needs the http2 extra (h2).
-    "httpx2[http2]>=2.18.1",
+    # main.py catches httpx2's transport errors, so it depends on httpx2 directly.
+    "httpx2>=2.18.1",
 ]
 
 # The clients generated from <proxy>/echo-alpha/openapi.json and

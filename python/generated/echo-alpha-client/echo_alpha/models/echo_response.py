@@ -5,6 +5,8 @@ from typing import Any, TypeVar
 
 from attrs import define as _attrs_define
 
+from ..models.echo_style import EchoStyle
+
 T = TypeVar("T", bound="EchoResponse")
 
 
@@ -13,14 +15,16 @@ class EchoResponse:
     """Echoed message.
 
     Attributes:
-        message (str): The message repeated `repeated` times.
+        message (str): The styled message repeated `repeated` times.
         repeated (int): Number of repetitions applied.
+        style (EchoStyle): How the message is transformed before it is repeated.
         served_by (str): Name of the API that served the request.
         instance (str): Instance id of the serving process.
     """
 
     message: str
     repeated: int
+    style: EchoStyle
     served_by: str
     instance: str
 
@@ -28,6 +32,8 @@ class EchoResponse:
         message = self.message
 
         repeated = self.repeated
+
+        style = self.style.value
 
         served_by = self.served_by
 
@@ -39,6 +45,7 @@ class EchoResponse:
             {
                 "message": message,
                 "repeated": repeated,
+                "style": style,
                 "served_by": served_by,
                 "instance": instance,
             }
@@ -53,6 +60,8 @@ class EchoResponse:
 
         repeated = d.pop("repeated")
 
+        style = EchoStyle(d.pop("style"))
+
         served_by = d.pop("served_by")
 
         instance = d.pop("instance")
@@ -60,6 +69,7 @@ class EchoResponse:
         echo_response = cls(
             message=message,
             repeated=repeated,
+            style=style,
             served_by=served_by,
             instance=instance,
         )

@@ -13,7 +13,7 @@ class ApiError:
     """Error body sent with every non-2xx response.
 
     Attributes:
-        code (str): Machine-readable snake_case error code, e.g. `bad_request`.
+        code (str): Error type name, e.g. `NotFound`.
         message (str): Human-readable error message.
     """
 

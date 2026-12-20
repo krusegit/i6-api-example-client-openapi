@@ -6,7 +6,12 @@ import httpx2
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.api_error import ApiError
+from ...models.bad_gateway import BadGateway
+from ...models.gateway_timeout import GatewayTimeout
 from ...models.info_response import InfoResponse
+from ...models.internal_error import InternalError
+from ...models.not_found import NotFound
+from ...models.service_unavailable import ServiceUnavailable
 from ...types import Response
 
 
@@ -22,11 +27,36 @@ def _get_kwargs() -> dict[str, Any]:
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> ApiError | InfoResponse | None:
+) -> ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable | None:
     if response.status_code == 200:
         response_200 = InfoResponse.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 404:
+        response_404 = NotFound.from_dict(response.json())
+
+        return response_404
+
+    if response.status_code == 500:
+        response_500 = InternalError.from_dict(response.json())
+
+        return response_500
+
+    if response.status_code == 502:
+        response_502 = BadGateway.from_dict(response.json())
+
+        return response_502
+
+    if response.status_code == 503:
+        response_503 = ServiceUnavailable.from_dict(response.json())
+
+        return response_503
+
+    if response.status_code == 504:
+        response_504 = GatewayTimeout.from_dict(response.json())
+
+        return response_504
 
     if 400 <= response.status_code <= 499:
         response_4xx = ApiError.from_dict(response.json())
@@ -46,7 +76,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx2.Response
-) -> Response[ApiError | InfoResponse]:
+) -> Response[ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -58,7 +88,7 @@ def _build_response(
 def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
-) -> Response[ApiError | InfoResponse]:
+) -> Response[ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable]:
     """Identity and uptime of the serving instance
 
      Reports the API name, version, instance id and uptime.
@@ -68,7 +98,7 @@ def sync_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | InfoResponse]
+        Response[ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable]
     """
 
     kwargs = _get_kwargs()
@@ -83,7 +113,7 @@ def sync_detailed(
 def sync(
     *,
     client: AuthenticatedClient | Client,
-) -> ApiError | InfoResponse | None:
+) -> ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable | None:
     """Identity and uptime of the serving instance
 
      Reports the API name, version, instance id and uptime.
@@ -93,7 +123,7 @@ def sync(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | InfoResponse
+        ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable
     """
 
     return sync_detailed(
@@ -104,7 +134,7 @@ def sync(
 async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
-) -> Response[ApiError | InfoResponse]:
+) -> Response[ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable]:
     """Identity and uptime of the serving instance
 
      Reports the API name, version, instance id and uptime.
@@ -114,7 +144,7 @@ async def asyncio_detailed(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ApiError | InfoResponse]
+        Response[ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable]
     """
 
     kwargs = _get_kwargs()
@@ -127,7 +157,7 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: AuthenticatedClient | Client,
-) -> ApiError | InfoResponse | None:
+) -> ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable | None:
     """Identity and uptime of the serving instance
 
      Reports the API name, version, instance id and uptime.
@@ -137,7 +167,7 @@ async def asyncio(
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ApiError | InfoResponse
+        ApiError | BadGateway | GatewayTimeout | InfoResponse | InternalError | NotFound | ServiceUnavailable
     """
 
     return (
