@@ -26,12 +26,12 @@ def main() -> int:
     parser.add_argument(
         "--proxy",
         metavar="URL",
-        default=os.environ.get("I6_PROXY_URL") or "http://127.0.0.1:8080",
-        help="i6 proxy base URL (default: $I6_PROXY_URL, else http://127.0.0.1:8080)",
+        default=os.environ.get("I6_BASE_URL") or "https://localhost:8443",
+        help="i6 proxy base URL (default: $I6_BASE_URL, else https://localhost:8443)",
     )
     proxy = parser.parse_args().proxy.rstrip("/")
-    # h2c: the proxy speaks only HTTP/2 with prior knowledge.
-    with httpx2.Client(http1=False, http2=True, timeout=10.0) as client:
+    # Plain httpx2 defaults: HTTPS (trusting $SSL_CERT_FILE) or cleartext HTTP/1.1.
+    with httpx2.Client(timeout=10.0) as client:
         for api in APIS:
             url = f"{proxy}/{api}/openapi.json"
             try:
