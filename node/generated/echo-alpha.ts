@@ -312,79 +312,6 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
 
-export const getEchoAlpha = (fetchFn: typeof globalThis.fetch = fetch) => {
-const getEchoUrl = () => {
-
-
-
-
-  return `/echo`
-}
-
-/**
- * Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).
- *
- * Errors, checked in this order:
- * - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).
- * - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
- * - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times `repeat`) would be longer than 100000 characters; `reason` states both numbers.
- * @summary Echo a message
- */
-const echo = async (echoRequest: EchoRequest, options?: RequestInit): Promise<echoResponse> => {
-
-  const res = await fetchFn(getEchoUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(echoRequest)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: echoResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as echoResponse
-}
-
-
-
-const getInfoUrl = () => {
-
-
-
-
-  return `/info`
-}
-
-/**
- * Reports the API name, version, instance id and uptime.
- * @summary Identity and uptime of the serving instance
- */
-const info = async ( options?: RequestInit): Promise<infoResponse> => {
-
-  const res = await fetchFn(getInfoUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: infoResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as infoResponse
-}
-
-
-
-return { echo, getEchoUrl, info, getInfoUrl };
-};
-
 export type echoResponse200 = {
   data: EchoResponse
   status: 200
@@ -459,6 +386,42 @@ export type echoResponseError = (echoResponse400 | echoResponse404 | echoRespons
 
 export type echoResponse = (echoResponseSuccess | echoResponseError)
 
+export const getEchoUrl = () => {
+
+
+
+
+  return `${(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/echo-alpha"}/echo`
+}
+
+/**
+ * Returns `message` transformed by `style` (`plain`: unchanged, `shout`: uppercase, `whisper`: lowercase) and then concatenated `repeat` times (no separator).
+ *
+ * Errors, checked in this order:
+ * - `QuotaExceeded` (429, retryable): `message` is exactly `trigger:quota`; `retry_after_ms` is 1000, also sent as the header `Retry-After: 1` (seconds).
+ * - `ForbiddenWord` (422): a word of `message` (split on non-alphanumeric characters, compared case-insensitively) is `forbidden`, `secret` or `classified`; `word` is that entry.
+ * - `ValidationError` (400) with `field` `repeat`: the output (characters of the styled message times `repeat`) would be longer than 100000 characters; `reason` states both numbers.
+ * @summary Echo a message
+ */
+export const echo = async (echoRequest: EchoRequest, options?: RequestInit): Promise<echoResponse> => {
+
+  const res = await fetch(getEchoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(echoRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: echoResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as echoResponse
+}
+
+
 
 export type infoResponse200 = {
   data: InfoResponse
@@ -508,3 +471,33 @@ export type infoResponseError = (infoResponse404 | infoResponse500 | infoRespons
 };
 
 export type infoResponse = (infoResponseSuccess | infoResponseError)
+
+export const getInfoUrl = () => {
+
+
+
+
+  return `${(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/echo-alpha"}/info`
+}
+
+/**
+ * Reports the API name, version, instance id and uptime.
+ * @summary Identity and uptime of the serving instance
+ */
+export const info = async ( options?: RequestInit): Promise<infoResponse> => {
+
+  const res = await fetch(getInfoUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: infoResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as infoResponse
+}

@@ -215,16 +215,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "functional"
-version = "0.1.0"
-dependencies = [
- "echo-alpha-client",
- "echo-beta-client",
- "reqwest",
- "tokio",
-]
-
-[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -439,6 +429,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "i6-api-example"
+version = "0.1.0"
+dependencies = [
+ "echo-alpha-client",
+ "echo-beta-client",
+ "reqwest",
+ "tokio",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -519,16 +519,6 @@ dependencies = [
  "zerofrom",
  "zerotrie",
  "zerovec",
-]
-
-[[package]]
-name = "idiomatic"
-version = "0.1.0"
-dependencies = [
- "echo-alpha-client",
- "echo-beta-client",
- "reqwest",
- "tokio",
 ]
 
 [[package]]

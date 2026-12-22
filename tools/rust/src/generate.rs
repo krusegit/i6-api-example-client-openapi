@@ -22,7 +22,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use progenitor::{GenerationSettings, Generator};
+use progenitor::{GenerationSettings, Generator, InterfaceStyle};
 
 use crate::merge_errors::merge_error_responses;
 
@@ -47,7 +47,11 @@ fn generate_api(repo: &Path, api: &str) -> Result<Crate, String> {
         .map_err(|error| format!("cannot merge the error responses of {source}: {error}"))?;
     let spec: openapiv3::OpenAPI = serde_json::from_value(document)
         .map_err(|error| format!("{source} is not an OpenAPI 3.0 document: {error}"))?;
-    let generator = Generator::build(&GenerationSettings::default(), &spec)
+    // The builder interface fills in the documents' defaults; the positional one
+    // makes callers write out every field.
+    let mut settings = GenerationSettings::default();
+    settings.with_interface(InterfaceStyle::Builder);
+    let generator = Generator::build(&settings, &spec)
         .map_err(|error| format!("progenitor rejected {source}: {error}"))?;
     let sdk = generator.generate_sdk();
     let dependencies = sdk.to_toml_dependencies();

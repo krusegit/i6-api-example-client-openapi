@@ -1,4 +1,4 @@
-# Repository tooling for the Rust examples (not part of what a user copies):
+# Repository tooling for the Rust example (not part of what a user copies):
 #   cargo run --manifest-path tools/rust/Cargo.toml -- fetch-spec [--proxy URL]
 #   cargo run --manifest-path tools/rust/Cargo.toml -- generate
 [package]

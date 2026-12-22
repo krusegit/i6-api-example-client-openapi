@@ -6,29 +6,29 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.truncate import Truncate
+    from ..models.case import Case
 
 
-T = TypeVar("T", bound="TransformType3")
+T = TypeVar("T", bound="CaseStep")
 
 
 @_attrs_define
-class TransformType3:
+class CaseStep:
     """
     Attributes:
-        truncate (Truncate): Keep the first `max_chars` characters (Unicode scalar values).
+        case (Case): Change the letter case of the text.
     """
 
-    truncate: Truncate
+    case: Case
 
     def to_dict(self) -> dict[str, Any]:
-        truncate = self.truncate.to_dict()
+        case = self.case.to_dict()
 
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
-                "truncate": truncate,
+                "case": case,
             }
         )
 
@@ -36,13 +36,13 @@ class TransformType3:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.truncate import Truncate  # noqa: PLC0415
+        from ..models.case import Case  # noqa: PLC0415
 
         d = dict(src_dict)
-        truncate = Truncate.from_dict(d.pop("truncate"))
+        case = Case.from_dict(d.pop("case"))
 
-        transform_type_3 = cls(
-            truncate=truncate,
+        case_step = cls(
+            case=case,
         )
 
-        return transform_type_3
+        return case_step

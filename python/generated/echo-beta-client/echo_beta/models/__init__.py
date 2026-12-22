@@ -4,6 +4,7 @@ from .applied_step import AppliedStep
 from .bad_gateway import BadGateway
 from .bad_gateway_code import BadGatewayCode
 from .case import Case
+from .case_step import CaseStep
 from .case_style import CaseStyle
 from .gateway_timeout import GatewayTimeout
 from .gateway_timeout_code import GatewayTimeoutCode
@@ -17,22 +18,21 @@ from .not_found_code import NotFoundCode
 from .payload_too_large import PayloadTooLarge
 from .payload_too_large_code import PayloadTooLargeCode
 from .replace import Replace
+from .replace_step import ReplaceStep
 from .result_too_large import ResultTooLarge
 from .result_too_large_code import ResultTooLargeCode
 from .reverse import Reverse
 from .reverse_request import ReverseRequest
 from .reverse_response import ReverseResponse
+from .reverse_step import ReverseStep
 from .service_unavailable import ServiceUnavailable
 from .service_unavailable_code import ServiceUnavailableCode
 from .step_kind import StepKind
 from .transform_request import TransformRequest
 from .transform_response import TransformResponse
 from .transform_response_stats import TransformResponseStats
-from .transform_type_0 import TransformType0
-from .transform_type_1 import TransformType1
-from .transform_type_2 import TransformType2
-from .transform_type_3 import TransformType3
 from .truncate import Truncate
+from .truncate_step import TruncateStep
 from .unknown_error import UnknownError
 from .unsupported_media_type import UnsupportedMediaType
 from .unsupported_media_type_code import UnsupportedMediaTypeCode
@@ -44,6 +44,7 @@ __all__ = (
     "BadGateway",
     "BadGatewayCode",
     "Case",
+    "CaseStep",
     "CaseStyle",
     "GatewayTimeout",
     "GatewayTimeoutCode",
@@ -57,22 +58,21 @@ __all__ = (
     "PayloadTooLarge",
     "PayloadTooLargeCode",
     "Replace",
+    "ReplaceStep",
     "ResultTooLarge",
     "ResultTooLargeCode",
     "Reverse",
     "ReverseRequest",
     "ReverseResponse",
+    "ReverseStep",
     "ServiceUnavailable",
     "ServiceUnavailableCode",
     "StepKind",
     "TransformRequest",
     "TransformResponse",
     "TransformResponseStats",
-    "TransformType0",
-    "TransformType1",
-    "TransformType2",
-    "TransformType3",
     "Truncate",
+    "TruncateStep",
     "UnknownError",
     "UnsupportedMediaType",
     "UnsupportedMediaTypeCode",

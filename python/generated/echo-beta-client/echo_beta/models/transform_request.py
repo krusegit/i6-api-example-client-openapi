@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.transform_type_0 import TransformType0
-    from ..models.transform_type_1 import TransformType1
-    from ..models.transform_type_2 import TransformType2
-    from ..models.transform_type_3 import TransformType3
+    from ..models.case_step import CaseStep
+    from ..models.replace_step import ReplaceStep
+    from ..models.reverse_step import ReverseStep
+    from ..models.truncate_step import TruncateStep
 
 
 T = TypeVar("T", bound="TransformRequest")
@@ -21,28 +21,27 @@ class TransformRequest:
 
     Attributes:
         text (str): Input text, at most 10000 characters.
-        steps (list[TransformType0 | TransformType1 | TransformType2 | TransformType3]): Steps applied in order, at most
-            16.
+        steps (list[CaseStep | ReplaceStep | ReverseStep | TruncateStep]): Steps applied in order, at most 16.
     """
 
     text: str
-    steps: list[TransformType0 | TransformType1 | TransformType2 | TransformType3]
+    steps: list[CaseStep | ReplaceStep | ReverseStep | TruncateStep]
 
     def to_dict(self) -> dict[str, Any]:
-        from ..models.transform_type_0 import TransformType0  # noqa: PLC0415
-        from ..models.transform_type_1 import TransformType1  # noqa: PLC0415
-        from ..models.transform_type_2 import TransformType2  # noqa: PLC0415
+        from ..models.case_step import CaseStep  # noqa: PLC0415
+        from ..models.replace_step import ReplaceStep  # noqa: PLC0415
+        from ..models.reverse_step import ReverseStep  # noqa: PLC0415
 
         text = self.text
 
         steps = []
         for steps_item_data in self.steps:
             steps_item: dict[str, Any]
-            if isinstance(steps_item_data, TransformType0):
+            if isinstance(steps_item_data, ReverseStep):
                 steps_item = steps_item_data.to_dict()
-            elif isinstance(steps_item_data, TransformType1):
+            elif isinstance(steps_item_data, CaseStep):
                 steps_item = steps_item_data.to_dict()
-            elif isinstance(steps_item_data, TransformType2):
+            elif isinstance(steps_item_data, ReplaceStep):
                 steps_item = steps_item_data.to_dict()
             else:
                 steps_item = steps_item_data.to_dict()
@@ -62,10 +61,10 @@ class TransformRequest:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.transform_type_0 import TransformType0  # noqa: PLC0415
-        from ..models.transform_type_1 import TransformType1  # noqa: PLC0415
-        from ..models.transform_type_2 import TransformType2  # noqa: PLC0415
-        from ..models.transform_type_3 import TransformType3  # noqa: PLC0415
+        from ..models.case_step import CaseStep  # noqa: PLC0415
+        from ..models.replace_step import ReplaceStep  # noqa: PLC0415
+        from ..models.reverse_step import ReverseStep  # noqa: PLC0415
+        from ..models.truncate_step import TruncateStep  # noqa: PLC0415
 
         d = dict(src_dict)
         text = d.pop("text")
@@ -74,11 +73,11 @@ class TransformRequest:
         _steps = d.pop("steps")
         for steps_item_data in _steps:
 
-            def _parse_steps_item(data: object) -> TransformType0 | TransformType1 | TransformType2 | TransformType3:
+            def _parse_steps_item(data: object) -> CaseStep | ReplaceStep | ReverseStep | TruncateStep:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    componentsschemas_transform_type_0 = TransformType0.from_dict(data)
+                    componentsschemas_transform_type_0 = ReverseStep.from_dict(data)
 
                     return componentsschemas_transform_type_0
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -86,7 +85,7 @@ class TransformRequest:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    componentsschemas_transform_type_1 = TransformType1.from_dict(data)
+                    componentsschemas_transform_type_1 = CaseStep.from_dict(data)
 
                     return componentsschemas_transform_type_1
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -94,14 +93,14 @@ class TransformRequest:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    componentsschemas_transform_type_2 = TransformType2.from_dict(data)
+                    componentsschemas_transform_type_2 = ReplaceStep.from_dict(data)
 
                     return componentsschemas_transform_type_2
                 except (TypeError, ValueError, AttributeError, KeyError):
                     pass
                 if not isinstance(data, dict):
                     raise TypeError()
-                componentsschemas_transform_type_3 = TransformType3.from_dict(data)
+                componentsschemas_transform_type_3 = TruncateStep.from_dict(data)
 
                 return componentsschemas_transform_type_3
 

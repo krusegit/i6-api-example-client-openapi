@@ -2,12 +2,9 @@
   "name": "i6-api-example-client-node",
   "version": "0.1.0",
   "private": true,
-  "description": "Example i6 API client in one file, on the orval-generated fetch clients in generated/; no runtime dependencies (Node's global fetch).",
+  "description": "Example i6 API client on the orval-generated fetch clients in generated/.",
   "license": "MIT",
   "type": "module",
-  "bin": {
-    "i6-example": "main.ts"
-  },
   "engines": {
     "node": ">=24"
   },

@@ -4,3 +4,18 @@
 # `echo_beta_client`.
 project_name_override: echo-beta-client
 package_name_override: echo_beta
+# The members of the `Transform` union have no name in the document; without these
+# they are called TransformType0..3.
+class_overrides:
+  TransformType0:
+    class_name: ReverseStep
+    module_name: reverse_step
+  TransformType1:
+    class_name: CaseStep
+    module_name: case_step
+  TransformType2:
+    class_name: ReplaceStep
+    module_name: replace_step
+  TransformType3:
+    class_name: TruncateStep
+    module_name: truncate_step

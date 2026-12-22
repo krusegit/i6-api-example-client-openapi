@@ -1,4 +1,4 @@
-//! Repository tooling for the Rust examples, run from the repository root with
+//! Repository tooling for the Rust example, run from the repository root with
 //! `cargo run --manifest-path tools/rust/Cargo.toml -- <task>`.
 //!
 //! - `fetch-spec [--proxy URL] [--authority HOST:PORT]`: snapshot `<proxy>/<api>/openapi.json` for

@@ -6,29 +6,29 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.case import Case
+    from ..models.reverse import Reverse
 
 
-T = TypeVar("T", bound="TransformType1")
+T = TypeVar("T", bound="ReverseStep")
 
 
 @_attrs_define
-class TransformType1:
+class ReverseStep:
     """
     Attributes:
-        case (Case): Change the letter case of the text.
+        reverse (Reverse): Reverse the text by Unicode scalar value.
     """
 
-    case: Case
+    reverse: Reverse
 
     def to_dict(self) -> dict[str, Any]:
-        case = self.case.to_dict()
+        reverse = self.reverse.to_dict()
 
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
-                "case": case,
+                "reverse": reverse,
             }
         )
 
@@ -36,13 +36,13 @@ class TransformType1:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.case import Case  # noqa: PLC0415
+        from ..models.reverse import Reverse  # noqa: PLC0415
 
         d = dict(src_dict)
-        case = Case.from_dict(d.pop("case"))
+        reverse = Reverse.from_dict(d.pop("reverse"))
 
-        transform_type_1 = cls(
-            case=case,
+        reverse_step = cls(
+            reverse=reverse,
         )
 
-        return transform_type_1
+        return reverse_step

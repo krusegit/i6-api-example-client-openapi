@@ -24,7 +24,7 @@ over `https://`: a fetch over `http://` gives `http://localhost:8443/<api>`.
 
 `generate` runs `orval --config orval.config.ts --fail-on-warnings`: one
 fetch client per API (`mode: "single"`, `client: "fetch"`,
-`override.fetch.httpClientInjection: "factory"`) from the snapshot into one
+a runtime `baseUrl` that reads `I6_BASE_URL`) from the snapshot into one
 file. It is deterministic (two runs, no diff). `generate:check` adds orval's
 own `--outdated`: it compares without writing and exits 1 listing every
 `missing` or `outdated` file. In `single` mode it does not report extra files

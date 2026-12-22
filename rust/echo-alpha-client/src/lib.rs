@@ -8,8 +8,7 @@ use progenitor_client::{
 };
 /// Items consumers will typically use such as the Client.
 pub mod prelude {
-    #[allow(unused_imports)]
-    pub use super::Client;
+    pub use self::super::Client;
 }
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
@@ -21,6 +20,11 @@ pub mod types {
         pub code: BadGatewayCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl BadGateway {
+        pub fn builder() -> builder::BadGateway {
+            Default::default()
+        }
     }
     ///`BadGatewayCode`
     #[derive(
@@ -158,6 +162,11 @@ characters (otherwise a `ValidationError` at `repeat`).*/
         #[serde(default = "defaults::echo_request_style")]
         pub style: EchoStyle,
     }
+    impl EchoRequest {
+        pub fn builder() -> builder::EchoRequest {
+            Default::default()
+        }
+    }
     /**Text to echo, at most 10000 characters. Exactly `trigger:quota` fails with
 `QuotaExceeded`; the words `forbidden`, `secret` and `classified` (any
 case) fail with `ForbiddenWord`.*/
@@ -228,6 +237,11 @@ case) fail with `ForbiddenWord`.*/
         ///Name of the API that served the request.
         pub served_by: ::std::string::String,
         pub style: EchoStyle,
+    }
+    impl EchoResponse {
+        pub fn builder() -> builder::EchoResponse {
+            Default::default()
+        }
     }
     ///How the message is transformed before it is repeated.
     #[derive(
@@ -300,6 +314,11 @@ non-alphanumeric characters).*/
         ///The forbidden word found (lowercase list entry).
         pub word: ::std::string::String,
     }
+    impl ForbiddenWord {
+        pub fn builder() -> builder::ForbiddenWord {
+            Default::default()
+        }
+    }
     ///`ForbiddenWordCode`
     #[derive(
         ::serde::Deserialize,
@@ -357,6 +376,11 @@ non-alphanumeric characters).*/
         pub code: GatewayTimeoutCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl GatewayTimeout {
+        pub fn builder() -> builder::GatewayTimeout {
+            Default::default()
+        }
     }
     ///`GatewayTimeoutCode`
     #[derive(
@@ -462,6 +486,11 @@ non-alphanumeric characters).*/
         ///API version.
         pub version: ::std::string::String,
     }
+    impl InfoResponse {
+        pub fn builder() -> builder::InfoResponse {
+            Default::default()
+        }
+    }
     ///Unexpected failure in the API.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -469,6 +498,11 @@ non-alphanumeric characters).*/
         pub code: InternalErrorCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl InternalError {
+        pub fn builder() -> builder::InternalError {
+            Default::default()
+        }
     }
     ///`InternalErrorCode`
     #[derive(
@@ -528,6 +562,11 @@ non-alphanumeric characters).*/
         ///Human-readable message.
         pub message: ::std::string::String,
     }
+    impl MethodNotAllowed {
+        pub fn builder() -> builder::MethodNotAllowed {
+            Default::default()
+        }
+    }
     ///`MethodNotAllowedCode`
     #[derive(
         ::serde::Deserialize,
@@ -586,6 +625,11 @@ non-alphanumeric characters).*/
         ///Human-readable message.
         pub message: ::std::string::String,
     }
+    impl NotFound {
+        pub fn builder() -> builder::NotFound {
+            Default::default()
+        }
+    }
     ///`NotFoundCode`
     #[derive(
         ::serde::Deserialize,
@@ -643,6 +687,11 @@ non-alphanumeric characters).*/
         pub code: PayloadTooLargeCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl PayloadTooLarge {
+        pub fn builder() -> builder::PayloadTooLarge {
+            Default::default()
+        }
     }
     ///`PayloadTooLargeCode`
     #[derive(
@@ -706,6 +755,11 @@ non-alphanumeric characters).*/
 `Retry-After` header, in whole seconds rounded up.*/
         pub retry_after_ms: i64,
     }
+    impl QuotaExceeded {
+        pub fn builder() -> builder::QuotaExceeded {
+            Default::default()
+        }
+    }
     ///`QuotaExceededCode`
     #[derive(
         ::serde::Deserialize,
@@ -763,6 +817,11 @@ non-alphanumeric characters).*/
         pub code: ServiceUnavailableCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl ServiceUnavailable {
+        pub fn builder() -> builder::ServiceUnavailable {
+            Default::default()
+        }
     }
     ///`ServiceUnavailableCode`
     #[derive(
@@ -822,6 +881,11 @@ non-alphanumeric characters).*/
         ///Human-readable error message.
         pub message: ::std::string::String,
     }
+    impl UnknownError {
+        pub fn builder() -> builder::UnknownError {
+            Default::default()
+        }
+    }
     ///The request body is not `application/json`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -829,6 +893,11 @@ non-alphanumeric characters).*/
         pub code: UnsupportedMediaTypeCode,
         ///Human-readable message.
         pub message: ::std::string::String,
+    }
+    impl UnsupportedMediaType {
+        pub fn builder() -> builder::UnsupportedMediaType {
+            Default::default()
+        }
     }
     ///`UnsupportedMediaTypeCode`
     #[derive(
@@ -899,6 +968,11 @@ body as a whole (malformed JSON) or the request itself.*/
         ///What is wrong with it.
         pub reason: ::std::string::String,
     }
+    impl ValidationError {
+        pub fn builder() -> builder::ValidationError {
+            Default::default()
+        }
+    }
     ///`ValidationErrorCode`
     #[derive(
         ::serde::Deserialize,
@@ -947,6 +1021,1076 @@ body as a whole (malformed JSON) or the request itself.*/
             value: ::std::string::String,
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
+        }
+    }
+    /// Types for composing complex structures.
+    pub mod builder {
+        #[derive(Clone, Debug)]
+        pub struct BadGateway {
+            code: ::std::result::Result<super::BadGatewayCode, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for BadGateway {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl BadGateway {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::BadGatewayCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<BadGateway> for super::BadGateway {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: BadGateway,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::BadGateway> for BadGateway {
+            fn from(value: super::BadGateway) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct EchoRequest {
+            message: ::std::result::Result<
+                super::EchoRequestMessage,
+                ::std::string::String,
+            >,
+            repeat: ::std::result::Result<::std::num::NonZeroU32, ::std::string::String>,
+            style: ::std::result::Result<super::EchoStyle, ::std::string::String>,
+        }
+        impl ::std::default::Default for EchoRequest {
+            fn default() -> Self {
+                Self {
+                    message: Err("no value supplied for message".to_string()),
+                    repeat: Ok(
+                        super::defaults::default_nzu64::<::std::num::NonZeroU32, 1>(),
+                    ),
+                    style: Ok(super::defaults::echo_request_style()),
+                }
+            }
+        }
+        impl EchoRequest {
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::EchoRequestMessage>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+            pub fn repeat<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::num::NonZeroU32>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.repeat = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for repeat: {e}")
+                    });
+                self
+            }
+            pub fn style<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::EchoStyle>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.style = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for style: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<EchoRequest> for super::EchoRequest {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: EchoRequest,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    message: value.message?,
+                    repeat: value.repeat?,
+                    style: value.style?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::EchoRequest> for EchoRequest {
+            fn from(value: super::EchoRequest) -> Self {
+                Self {
+                    message: Ok(value.message),
+                    repeat: Ok(value.repeat),
+                    style: Ok(value.style),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct EchoResponse {
+            instance: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+            repeated: ::std::result::Result<i64, ::std::string::String>,
+            served_by: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            style: ::std::result::Result<super::EchoStyle, ::std::string::String>,
+        }
+        impl ::std::default::Default for EchoResponse {
+            fn default() -> Self {
+                Self {
+                    instance: Err("no value supplied for instance".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                    repeated: Err("no value supplied for repeated".to_string()),
+                    served_by: Err("no value supplied for served_by".to_string()),
+                    style: Err("no value supplied for style".to_string()),
+                }
+            }
+        }
+        impl EchoResponse {
+            pub fn instance<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.instance = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for instance: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+            pub fn repeated<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<i64>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.repeated = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for repeated: {e}")
+                    });
+                self
+            }
+            pub fn served_by<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.served_by = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for served_by: {e}")
+                    });
+                self
+            }
+            pub fn style<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::EchoStyle>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.style = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for style: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<EchoResponse> for super::EchoResponse {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: EchoResponse,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    instance: value.instance?,
+                    message: value.message?,
+                    repeated: value.repeated?,
+                    served_by: value.served_by?,
+                    style: value.style?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::EchoResponse> for EchoResponse {
+            fn from(value: super::EchoResponse) -> Self {
+                Self {
+                    instance: Ok(value.instance),
+                    message: Ok(value.message),
+                    repeated: Ok(value.repeated),
+                    served_by: Ok(value.served_by),
+                    style: Ok(value.style),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct ForbiddenWord {
+            code: ::std::result::Result<super::ForbiddenWordCode, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+            word: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for ForbiddenWord {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                    word: Err("no value supplied for word".to_string()),
+                }
+            }
+        }
+        impl ForbiddenWord {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::ForbiddenWordCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+            pub fn word<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.word = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for word: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<ForbiddenWord> for super::ForbiddenWord {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: ForbiddenWord,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                    word: value.word?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::ForbiddenWord> for ForbiddenWord {
+            fn from(value: super::ForbiddenWord) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                    word: Ok(value.word),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct GatewayTimeout {
+            code: ::std::result::Result<
+                super::GatewayTimeoutCode,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for GatewayTimeout {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl GatewayTimeout {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::GatewayTimeoutCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<GatewayTimeout> for super::GatewayTimeout {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: GatewayTimeout,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::GatewayTimeout> for GatewayTimeout {
+            fn from(value: super::GatewayTimeout) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct InfoResponse {
+            instance: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            name: ::std::result::Result<::std::string::String, ::std::string::String>,
+            uptime_ms: ::std::result::Result<i64, ::std::string::String>,
+            version: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for InfoResponse {
+            fn default() -> Self {
+                Self {
+                    instance: Err("no value supplied for instance".to_string()),
+                    name: Err("no value supplied for name".to_string()),
+                    uptime_ms: Err("no value supplied for uptime_ms".to_string()),
+                    version: Err("no value supplied for version".to_string()),
+                }
+            }
+        }
+        impl InfoResponse {
+            pub fn instance<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.instance = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for instance: {e}")
+                    });
+                self
+            }
+            pub fn name<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.name = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for name: {e}")
+                    });
+                self
+            }
+            pub fn uptime_ms<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<i64>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.uptime_ms = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for uptime_ms: {e}")
+                    });
+                self
+            }
+            pub fn version<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.version = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for version: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<InfoResponse> for super::InfoResponse {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: InfoResponse,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    instance: value.instance?,
+                    name: value.name?,
+                    uptime_ms: value.uptime_ms?,
+                    version: value.version?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::InfoResponse> for InfoResponse {
+            fn from(value: super::InfoResponse) -> Self {
+                Self {
+                    instance: Ok(value.instance),
+                    name: Ok(value.name),
+                    uptime_ms: Ok(value.uptime_ms),
+                    version: Ok(value.version),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct InternalError {
+            code: ::std::result::Result<super::InternalErrorCode, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for InternalError {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl InternalError {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::InternalErrorCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<InternalError> for super::InternalError {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: InternalError,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::InternalError> for InternalError {
+            fn from(value: super::InternalError) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct MethodNotAllowed {
+            code: ::std::result::Result<
+                super::MethodNotAllowedCode,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for MethodNotAllowed {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl MethodNotAllowed {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::MethodNotAllowedCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<MethodNotAllowed> for super::MethodNotAllowed {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: MethodNotAllowed,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::MethodNotAllowed> for MethodNotAllowed {
+            fn from(value: super::MethodNotAllowed) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct NotFound {
+            code: ::std::result::Result<super::NotFoundCode, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for NotFound {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl NotFound {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::NotFoundCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<NotFound> for super::NotFound {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: NotFound,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::NotFound> for NotFound {
+            fn from(value: super::NotFound) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct PayloadTooLarge {
+            code: ::std::result::Result<
+                super::PayloadTooLargeCode,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for PayloadTooLarge {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl PayloadTooLarge {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::PayloadTooLargeCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<PayloadTooLarge> for super::PayloadTooLarge {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: PayloadTooLarge,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::PayloadTooLarge> for PayloadTooLarge {
+            fn from(value: super::PayloadTooLarge) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct QuotaExceeded {
+            code: ::std::result::Result<super::QuotaExceededCode, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+            retry_after_ms: ::std::result::Result<i64, ::std::string::String>,
+        }
+        impl ::std::default::Default for QuotaExceeded {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                    retry_after_ms: Err(
+                        "no value supplied for retry_after_ms".to_string(),
+                    ),
+                }
+            }
+        }
+        impl QuotaExceeded {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::QuotaExceededCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+            pub fn retry_after_ms<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<i64>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.retry_after_ms = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for retry_after_ms: {e}"
+                        )
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<QuotaExceeded> for super::QuotaExceeded {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: QuotaExceeded,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                    retry_after_ms: value.retry_after_ms?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::QuotaExceeded> for QuotaExceeded {
+            fn from(value: super::QuotaExceeded) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                    retry_after_ms: Ok(value.retry_after_ms),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct ServiceUnavailable {
+            code: ::std::result::Result<
+                super::ServiceUnavailableCode,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for ServiceUnavailable {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl ServiceUnavailable {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::ServiceUnavailableCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<ServiceUnavailable> for super::ServiceUnavailable {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: ServiceUnavailable,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::ServiceUnavailable> for ServiceUnavailable {
+            fn from(value: super::ServiceUnavailable) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct UnknownError {
+            code: ::std::result::Result<::std::string::String, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for UnknownError {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl UnknownError {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<UnknownError> for super::UnknownError {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: UnknownError,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::UnknownError> for UnknownError {
+            fn from(value: super::UnknownError) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct UnsupportedMediaType {
+            code: ::std::result::Result<
+                super::UnsupportedMediaTypeCode,
+                ::std::string::String,
+            >,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for UnsupportedMediaType {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                }
+            }
+        }
+        impl UnsupportedMediaType {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::UnsupportedMediaTypeCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<UnsupportedMediaType>
+        for super::UnsupportedMediaType {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: UnsupportedMediaType,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    message: value.message?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::UnsupportedMediaType> for UnsupportedMediaType {
+            fn from(value: super::UnsupportedMediaType) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    message: Ok(value.message),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct ValidationError {
+            code: ::std::result::Result<
+                super::ValidationErrorCode,
+                ::std::string::String,
+            >,
+            field: ::std::result::Result<::std::string::String, ::std::string::String>,
+            message: ::std::result::Result<::std::string::String, ::std::string::String>,
+            reason: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for ValidationError {
+            fn default() -> Self {
+                Self {
+                    code: Err("no value supplied for code".to_string()),
+                    field: Err("no value supplied for field".to_string()),
+                    message: Err("no value supplied for message".to_string()),
+                    reason: Err("no value supplied for reason".to_string()),
+                }
+            }
+        }
+        impl ValidationError {
+            pub fn code<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::ValidationErrorCode>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.code = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for code: {e}")
+                    });
+                self
+            }
+            pub fn field<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.field = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for field: {e}")
+                    });
+                self
+            }
+            pub fn message<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.message = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for message: {e}")
+                    });
+                self
+            }
+            pub fn reason<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.reason = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for reason: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<ValidationError> for super::ValidationError {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: ValidationError,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    code: value.code?,
+                    field: value.field?,
+                    message: value.message?,
+                    reason: value.reason?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::ValidationError> for ValidationError {
+            fn from(value: super::ValidationError) -> Self {
+                Self {
+                    code: Ok(value.code),
+                    field: Ok(value.field),
+                    message: Ok(value.message),
+                    reason: Ok(value.reason),
+                }
+            }
         }
     }
     /// Generation of default values for serde.
@@ -1054,7 +2198,6 @@ impl ClientInfo<()> for Client {
     }
 }
 impl ClientHooks<()> for &Client {}
-#[allow(clippy::all)]
 impl Client {
     /**Echo a message
 
@@ -1067,46 +2210,14 @@ Errors, checked in this order:
 
 Sends a `POST` request to `/echo`
 
-*/
-    pub async fn echo<'a>(
-        &'a self,
-        body: &'a types::EchoRequest,
-    ) -> Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>> {
-        let url = format!("{}/echo", self.baseurl,);
-        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
-        header_map
-            .append(
-                ::reqwest::header::HeaderName::from_static("api-version"),
-                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
-            );
-        #[allow(unused_mut)]
-        let mut request = self
-            .client
-            .post(url)
-            .header(
-                ::reqwest::header::ACCEPT,
-                ::reqwest::header::HeaderValue::from_static("application/json"),
-            )
-            .json(&body)
-            .headers(header_map)
-            .build()?;
-        let info = OperationInfo {
-            operation_id: "echo",
-        };
-        self.pre(&mut request, &info).await?;
-        let result = self.exec(request, &info).await;
-        self.post(&result, &info).await?;
-        let response = result?;
-        match response.status().as_u16() {
-            200u16 => ResponseValue::from_response(response).await,
-            400u16..=499u16 => {
-                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
-            }
-            500u16..=599u16 => {
-                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
-            }
-            _ => Err(Error::UnexpectedResponse(response)),
-        }
+```ignore
+let response = client.echo()
+    .body(body)
+    .send()
+    .await;
+```*/
+    pub fn echo(&self) -> builder::Echo<'_> {
+        builder::Echo::new(self)
     }
     /**Identity and uptime of the serving instance
 
@@ -1114,43 +2225,176 @@ Reports the API name, version, instance id and uptime.
 
 Sends a `GET` request to `/info`
 
-*/
-    pub async fn info<'a>(
-        &'a self,
-    ) -> Result<ResponseValue<types::InfoResponse>, Error<types::InfoError>> {
-        let url = format!("{}/info", self.baseurl,);
-        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
-        header_map
-            .append(
-                ::reqwest::header::HeaderName::from_static("api-version"),
-                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
-            );
-        #[allow(unused_mut)]
-        let mut request = self
-            .client
-            .get(url)
-            .header(
-                ::reqwest::header::ACCEPT,
-                ::reqwest::header::HeaderValue::from_static("application/json"),
-            )
-            .headers(header_map)
-            .build()?;
-        let info = OperationInfo {
-            operation_id: "info",
-        };
-        self.pre(&mut request, &info).await?;
-        let result = self.exec(request, &info).await;
-        self.post(&result, &info).await?;
-        let response = result?;
-        match response.status().as_u16() {
-            200u16 => ResponseValue::from_response(response).await,
-            400u16..=499u16 => {
-                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+```ignore
+let response = client.info()
+    .send()
+    .await;
+```*/
+    pub fn info(&self) -> builder::Info<'_> {
+        builder::Info::new(self)
+    }
+}
+/// Types for composing operation parameters.
+#[allow(clippy::all)]
+pub mod builder {
+    use super::types;
+    #[allow(unused_imports)]
+    use super::{
+        encode_path, ByteStream, ClientInfo, ClientHooks, Error, OperationInfo,
+        QueryParam, RequestBuilderExt, ResponseValue,
+    };
+    /**Builder for [`Client::echo`]
+
+[`Client::echo`]: super::Client::echo*/
+    #[derive(Debug, Clone)]
+    pub struct Echo<'a> {
+        client: &'a super::Client,
+        body: Result<types::builder::EchoRequest, String>,
+    }
+    impl<'a> Echo<'a> {
+        pub fn new(client: &'a super::Client) -> Self {
+            Self {
+                client: client,
+                body: Ok(::std::default::Default::default()),
             }
-            500u16..=599u16 => {
-                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+        }
+        pub fn body<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<types::EchoRequest>,
+            <V as std::convert::TryInto<types::EchoRequest>>::Error: std::fmt::Display,
+        {
+            self.body = value
+                .try_into()
+                .map(From::from)
+                .map_err(|s| {
+                    format!("conversion to `EchoRequest` for body failed: {}", s)
+                });
+            self
+        }
+        pub fn body_map<F>(mut self, f: F) -> Self
+        where
+            F: std::ops::FnOnce(
+                types::builder::EchoRequest,
+            ) -> types::builder::EchoRequest,
+        {
+            self.body = self.body.map(f);
+            self
+        }
+        ///Sends a `POST` request to `/echo`
+        pub async fn send(
+            self,
+        ) -> Result<ResponseValue<types::EchoResponse>, Error<types::EchoError>> {
+            let Self { client, body } = self;
+            let body = body
+                .and_then(|v| types::EchoRequest::try_from(v).map_err(|e| e.to_string()))
+                .map_err(Error::InvalidRequest)?;
+            let url = format!("{}/echo", client.baseurl,);
+            let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+            header_map
+                .append(
+                    ::reqwest::header::HeaderName::from_static("api-version"),
+                    ::reqwest::header::HeaderValue::from_static(
+                        super::Client::api_version(),
+                    ),
+                );
+            #[allow(unused_mut)]
+            let mut request = client
+                .client
+                .post(url)
+                .header(
+                    ::reqwest::header::ACCEPT,
+                    ::reqwest::header::HeaderValue::from_static("application/json"),
+                )
+                .json(&body)
+                .headers(header_map)
+                .build()?;
+            let info = OperationInfo {
+                operation_id: "echo",
+            };
+            client.pre(&mut request, &info).await?;
+            let result = client.exec(request, &info).await;
+            client.post(&result, &info).await?;
+            let response = result?;
+            match response.status().as_u16() {
+                200u16 => ResponseValue::from_response(response).await,
+                400u16..=499u16 => {
+                    Err(
+                        Error::ErrorResponse(
+                            ResponseValue::from_response(response).await?,
+                        ),
+                    )
+                }
+                500u16..=599u16 => {
+                    Err(
+                        Error::ErrorResponse(
+                            ResponseValue::from_response(response).await?,
+                        ),
+                    )
+                }
+                _ => Err(Error::UnexpectedResponse(response)),
             }
-            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Builder for [`Client::info`]
+
+[`Client::info`]: super::Client::info*/
+    #[derive(Debug, Clone)]
+    pub struct Info<'a> {
+        client: &'a super::Client,
+    }
+    impl<'a> Info<'a> {
+        pub fn new(client: &'a super::Client) -> Self {
+            Self { client: client }
+        }
+        ///Sends a `GET` request to `/info`
+        pub async fn send(
+            self,
+        ) -> Result<ResponseValue<types::InfoResponse>, Error<types::InfoError>> {
+            let Self { client } = self;
+            let url = format!("{}/info", client.baseurl,);
+            let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+            header_map
+                .append(
+                    ::reqwest::header::HeaderName::from_static("api-version"),
+                    ::reqwest::header::HeaderValue::from_static(
+                        super::Client::api_version(),
+                    ),
+                );
+            #[allow(unused_mut)]
+            let mut request = client
+                .client
+                .get(url)
+                .header(
+                    ::reqwest::header::ACCEPT,
+                    ::reqwest::header::HeaderValue::from_static("application/json"),
+                )
+                .headers(header_map)
+                .build()?;
+            let info = OperationInfo {
+                operation_id: "info",
+            };
+            client.pre(&mut request, &info).await?;
+            let result = client.exec(request, &info).await;
+            client.post(&result, &info).await?;
+            let response = result?;
+            match response.status().as_u16() {
+                200u16 => ResponseValue::from_response(response).await,
+                400u16..=499u16 => {
+                    Err(
+                        Error::ErrorResponse(
+                            ResponseValue::from_response(response).await?,
+                        ),
+                    )
+                }
+                500u16..=599u16 => {
+                    Err(
+                        Error::ErrorResponse(
+                            ResponseValue::from_response(response).await?,
+                        ),
+                    )
+                }
+                _ => Err(Error::UnexpectedResponse(response)),
+            }
         }
     }
 }

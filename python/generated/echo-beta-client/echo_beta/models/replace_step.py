@@ -6,29 +6,29 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.reverse import Reverse
+    from ..models.replace import Replace
 
 
-T = TypeVar("T", bound="TransformType0")
+T = TypeVar("T", bound="ReplaceStep")
 
 
 @_attrs_define
-class TransformType0:
+class ReplaceStep:
     """
     Attributes:
-        reverse (Reverse): Reverse the text by Unicode scalar value.
+        replace (Replace): Replace every (non-overlapping, left to right) occurrence of `from` by `to`.
     """
 
-    reverse: Reverse
+    replace: Replace
 
     def to_dict(self) -> dict[str, Any]:
-        reverse = self.reverse.to_dict()
+        replace = self.replace.to_dict()
 
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
-                "reverse": reverse,
+                "replace": replace,
             }
         )
 
@@ -36,13 +36,13 @@ class TransformType0:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.reverse import Reverse  # noqa: PLC0415
+        from ..models.replace import Replace  # noqa: PLC0415
 
         d = dict(src_dict)
-        reverse = Reverse.from_dict(d.pop("reverse"))
+        replace = Replace.from_dict(d.pop("replace"))
 
-        transform_type_0 = cls(
-            reverse=reverse,
+        replace_step = cls(
+            replace=replace,
         )
 
-        return transform_type_0
+        return replace_step

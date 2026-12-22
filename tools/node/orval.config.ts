@@ -12,11 +12,9 @@ const api = (name: string) => ({
     mode: "single",
     client: "fetch",
     target: `../../node/generated/${name}.ts`,
-    // `get<Title>(fetchFn)` wraps the operations, so each client instance has
-    // its own `fetch` (the example's prefixes the base URL). Responses keep the
-    // default `includeHttpResponseReturnType`: `{ data, status, headers }`, one
-    // union member per declared status.
-    override: { fetch: { httpClientInjection: "factory" } },
+    // Read at request time, so the generated functions need no client object:
+    // <I6_BASE_URL, else the platform's default address>/<api>/<path>.
+    baseUrl: { runtime: `(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/${name}"` },
   },
 });
 

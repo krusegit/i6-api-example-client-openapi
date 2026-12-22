@@ -109,14 +109,12 @@ source = { virtual = "." }
 dependencies = [
     { name = "echo-alpha-client" },
     { name = "echo-beta-client" },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "echo-alpha-client", editable = "generated/echo-alpha-client" },
     { name = "echo-beta-client", editable = "generated/echo-beta-client" },
-    { name = "httpx2", specifier = ">=2.18.1" },
 ]
 
 [[package]]

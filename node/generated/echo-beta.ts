@@ -425,106 +425,6 @@ const jsonRequestOptions = <Method extends string>(method: Method, body: unknown
   body: JSON.stringify(body),
 });
 
-export const getEchoBeta = (fetchFn: typeof globalThis.fetch = fetch) => {
-const getInfoUrl = () => {
-
-
-
-
-  return `/info`
-}
-
-/**
- * Reports the API name, version, instance id and uptime.
- * @summary Identity and uptime of the serving instance
- */
-const info = async ( options?: RequestInit): Promise<infoResponse> => {
-
-  const res = await fetchFn(getInfoUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: infoResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as infoResponse
-}
-
-
-
-const getReverseUrl = () => {
-
-
-
-
-  return `/reverse`
-}
-
-/**
- * Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.
- * @summary Reverse a text
- */
-const reverse = async (reverseRequest: ReverseRequest, options?: RequestInit): Promise<reverseResponse> => {
-
-  const res = await fetchFn(getReverseUrl(),
-  {
-    ...options,
-    ...jsonRequestOptions('POST', reverseRequest, options?.headers)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: reverseResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as reverseResponse
-}
-
-
-
-const getTransformUrl = () => {
-
-
-
-
-  return `/transform`
-}
-
-/**
- * Applies `steps` to `text` in order and returns the result, every step's output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
- *
- * Errors:
- * - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field` `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
- * - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it. Steps run in order, so the first such step decides.
- * @summary Apply a pipeline of text transformations
- */
-const transform = async (transformRequest: TransformRequest, options?: RequestInit): Promise<transformResponse> => {
-
-  const res = await fetchFn(getTransformUrl(),
-  {
-    ...options,
-    ...jsonRequestOptions('POST', transformRequest, options?.headers)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: transformResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as transformResponse
-}
-
-
-
-return { info, getInfoUrl, reverse, getReverseUrl, transform, getTransformUrl };
-};
-
 export type infoResponse200 = {
   data: InfoResponse
   status: 200
@@ -573,6 +473,37 @@ export type infoResponseError = (infoResponse404 | infoResponse500 | infoRespons
 };
 
 export type infoResponse = (infoResponseSuccess | infoResponseError)
+
+export const getInfoUrl = () => {
+
+
+
+
+  return `${(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/echo-beta"}/info`
+}
+
+/**
+ * Reports the API name, version, instance id and uptime.
+ * @summary Identity and uptime of the serving instance
+ */
+export const info = async ( options?: RequestInit): Promise<infoResponse> => {
+
+  const res = await fetch(getInfoUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: infoResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as infoResponse
+}
+
 
 
 export type reverseResponse200 = {
@@ -638,6 +569,35 @@ export type reverseResponseError = (reverseResponse400 | reverseResponse404 | re
 };
 
 export type reverseResponse = (reverseResponseSuccess | reverseResponseError)
+
+export const getReverseUrl = () => {
+
+
+
+
+  return `${(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/echo-beta"}/reverse`
+}
+
+/**
+ * Reverses `text` by Unicode scalar value, then uppercases it if `uppercase` is true; `tags` are echoed unchanged.
+ * @summary Reverse a text
+ */
+export const reverse = async (reverseRequest: ReverseRequest, options?: RequestInit): Promise<reverseResponse> => {
+
+  const res = await fetch(getReverseUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', reverseRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reverseResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as reverseResponse
+}
+
 
 
 export type transformResponse200 = {
@@ -708,3 +668,35 @@ export type transformResponseError = (transformResponse400 | transformResponse40
 };
 
 export type transformResponse = (transformResponseSuccess | transformResponseError)
+
+export const getTransformUrl = () => {
+
+
+
+
+  return `${(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/echo-beta"}/transform`
+}
+
+/**
+ * Applies `steps` to `text` in order and returns the result, every step's output and statistics (`chars_in`, `chars_out`, `steps`). A step is an object with exactly one key: `reverse` (by Unicode scalar value), `case` (`upper`, `lower`, or `title`: first character of each whitespace-separated word uppercased, the rest lowercased), `replace` (every occurrence of `from` by `to`) or `truncate` (keep the first `max_chars` characters). At most 16 steps; a `replace.from` has 1 to 64 characters.
+ *
+ * Errors:
+ * - `ValidationError` (400): the request breaks a field rule, e.g. more than 16 steps (`field` `steps`) or an empty `replace.from` (`field` `steps[<i>].replace.from`).
+ * - `ResultTooLarge` (422): a step's result is longer than 10000 characters; `step_index` names it. Steps run in order, so the first such step decides.
+ * @summary Apply a pipeline of text transformations
+ */
+export const transform = async (transformRequest: TransformRequest, options?: RequestInit): Promise<transformResponse> => {
+
+  const res = await fetch(getTransformUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', transformRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: transformResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as transformResponse
+}

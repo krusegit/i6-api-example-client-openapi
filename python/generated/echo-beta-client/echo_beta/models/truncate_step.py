@@ -6,29 +6,29 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.replace import Replace
+    from ..models.truncate import Truncate
 
 
-T = TypeVar("T", bound="TransformType2")
+T = TypeVar("T", bound="TruncateStep")
 
 
 @_attrs_define
-class TransformType2:
+class TruncateStep:
     """
     Attributes:
-        replace (Replace): Replace every (non-overlapping, left to right) occurrence of `from` by `to`.
+        truncate (Truncate): Keep the first `max_chars` characters (Unicode scalar values).
     """
 
-    replace: Replace
+    truncate: Truncate
 
     def to_dict(self) -> dict[str, Any]:
-        replace = self.replace.to_dict()
+        truncate = self.truncate.to_dict()
 
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
-                "replace": replace,
+                "truncate": truncate,
             }
         )
 
@@ -36,13 +36,13 @@ class TransformType2:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.replace import Replace  # noqa: PLC0415
+        from ..models.truncate import Truncate  # noqa: PLC0415
 
         d = dict(src_dict)
-        replace = Replace.from_dict(d.pop("replace"))
+        truncate = Truncate.from_dict(d.pop("truncate"))
 
-        transform_type_2 = cls(
-            replace=replace,
+        truncate_step = cls(
+            truncate=truncate,
         )
 
-        return transform_type_2
+        return truncate_step

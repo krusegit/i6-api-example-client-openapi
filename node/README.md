@@ -1,100 +1,54 @@
 # i6 API example client: Node.js / TypeScript
 
-The whole example is one file, [`main.ts`](main.ts) (198 lines). This is what
-using the i6 platform from TypeScript looks like:
+[`main.ts`](main.ts) calls the i6 platform with fetch clients that
+[orval](https://orval.dev) generates from the per-API OpenAPI documents:
 
 ```ts
-import * as echoAlpha from "./generated/echo-alpha.ts";
-import * as echoBeta from "./generated/echo-beta.ts";
+import { echo, EchoStyle } from "./generated/echo-alpha.ts";
+import { CaseStyle, transform } from "./generated/echo-beta.ts";
 
-// orval's fetch clients call `fetch("/echo", …)`; each factory takes the `fetch` to use.
-const fetchAt = (root: string): typeof fetch => (path, init) => fetch(`${root}${String(path)}`, init);
-const alpha = echoAlpha.getEchoAlpha(fetchAt(`${base}/echo-alpha`));
-const beta = echoBeta.getEchoBeta(fetchAt(`${base}/echo-beta`));
-
-const shout = await alpha.echo({ message: "hello i6", repeat: 2, style: echoAlpha.EchoStyle.shout });
-if (shout.status === 200) console.log(shout.data.message); // "HELLO I6HELLO I6"
-
-// Typed errors: the response is a union with one member per declared status.
-const forbidden = await alpha.echo({ message: "top secret plan" });
-if (forbidden.status === 422) console.log(forbidden.data.word); // "secret", data: ForbiddenWord
+// Repeat a message three times.
+const repeated = await echo({ message: "hello ", repeat: 3 });
+if (repeated.status !== 200) throw new Error(repeated.data.message);
+console.log(repeated.data.message);
 ```
 
-There are **no runtime dependencies**: the generated clients call Node's
-global `fetch`, over `https://` or plain `http://`, with default settings.
+Errors are returned, not thrown: a reply is a union with one member per declared
+status, so checking `status` gives `data` its type.
 
-`main.ts` reads top to bottom: argument parsing, the two clients, ten
-scenarios, each under a `== <title>` header and checked, then small helpers:
-`describe` (a `Transform` step as text), `printError` (prints an error
-response and checks its `x-amzn-errortype` header against `code`),
-`unexpected`, `expect` (throw on a mismatch) and `describeError` (the network
-cause of a failed `fetch`).
+```ts
+const reply = await echo({ message: "top secret plans" });
+switch (reply.status) {
+  case 200:
+    console.log(reply.data.message);
+    break;
+  case 422:
+    console.log(`"${reply.data.word}" is not allowed`);
+    break;
+```
 
-| Scenario | Request | Checked |
-| --- | --- | --- |
-| `echo (plain)` | `{ message: "hello i6 ", repeat: 3 }`, no `style` | message, `repeated` 3, `style` `plain` (server default) |
-| `echo (style: shout)` | `style: EchoStyle.shout` | `HELLO I6HELLO I6`, `style` `shout` |
-| `transform` | `case` title, `replace` World→There, `reverse`, `truncate` 5 | result `erehT`, the 4 applied steps (index, kind, step, output), `stats` |
-| `error: ForbiddenWord` | `top secret plan` | 422, `word` `secret` |
-| `error: QuotaExceeded` | `trigger:quota` | 429, `retry_after_ms` 1000, `Retry-After` header `1` |
-| `error: ValidationError (repeat)` | `{ message: "m", repeat: 0 }` | 400, `field` `repeat`, `reason` `must be at least 1, got 0` |
-| `error: ValidationError (steps)` | 17 `reverse` steps | 400, `field` `steps`, `reason` `must have at most 16 items` |
-| `error: ValidationError (empty pattern)` | `replace` with `from: ""` | 400, `field` `steps[0].replace.from` |
-| `error: ResultTooLarge` | `"a"`×200, `reverse`, `replace` a→`"b"`×64 | 422, `step_index` 1, `max_chars` 10000 |
-| `error: UnknownError (undeclared 400)` | `info` through a client on `<base>/echo-alpha/` (`/echo-alpha//info`) | 400 decoded as the `4XX` `UnknownError`: `code` `ValidationError`, `field` `""`, `reason` `empty path segment` |
+There are no runtime dependencies: the generated code calls Node's global `fetch`.
 
-Every error prints `x-amzn-errortype` and checks that it equals `code`.
+## Run it
+
+From this `node/` directory, with Node 24+ (it runs `.ts` directly):
+
+```sh
+node main.ts            # $I6_BASE_URL, else https://localhost:8443
+npm ci                  # typescript and @types/node, for the type check only
+npm run typecheck
+```
+
+The generated code reads `I6_BASE_URL` (see [Regenerating](#regenerating)). A
+private CA is trusted with `NODE_EXTRA_CA_CERTS=/path/ca.pem`. An unexpected
+answer or an unreachable platform is an uncaught error, exit code 1. Node's
+`fetch` refuses some ports outright (port 9 gives `bad port`).
 
 ## Use it in your own project
 
-1. Copy `main.ts`, `tsconfig.json` and `generated/` into your project. The
-   `generated/*.ts` files are orval fetch clients, one per API; to make your
-   own, see [Regenerating](#regenerating).
-2. Nothing to install at runtime. Add `"type": "module"` to your
-   `package.json`; for type checking only:
-
-   ```sh
-   npm install --save-dev typescript@5.9.3 @types/node@24
-   ```
-
-3. Run it with Node 24+ (built-in type stripping, no build step):
-   `node main.ts https://localhost:8443`.
-
-The base URL of each client is always set explicitly to `<base>/<api>`, by
-the `fetch` handed to the client factory (`fetchAt` above). The documents'
-`servers` entry (`https://localhost:8443/echo-alpha`) is not used: orval
-generates paths only (`/echo`) unless `output.baseUrl` is configured.
-
-## Commands
-
-From this `node/` directory (cmd.exe, PowerShell and POSIX shells):
-
-```sh
-npm ci                                       # typescript and @types/node (dev only)
-npm run typecheck                            # tsc, strict, no emit (main.ts and generated/)
-npm start -- https://localhost:8443          # run the example
-```
-
-`i6-example [BASE_URL] [--help]`: the base URL is the argument, else
-`I6_BASE_URL`, else `https://localhost:8443`. Exit code `0` = everything
-matched, `1` = an unexpected answer or the platform is unreachable (one-line
-message, no stack trace), `2` = bad arguments. There are no unit tests: the
-live run is the test.
-
-The platform's development certificate is trusted through Node's standard
-environment variable, not in code:
-
-```sh
-NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem node main.ts https://localhost:38444
-node main.ts http://localhost:38444          # cleartext HTTP/1.1, no CA needed
-```
-
-Without the variable, the run stops with
-`error: cannot reach https://localhost:38444: unable to verify the first certificate; ...`.
-A closed port gives `error: cannot reach https://localhost:38499: ECONNREFUSED`.
-Port 9 never gets that far: Node's `fetch` follows the Fetch standard's
-"bad port" list and refuses it before connecting
-(`error: cannot reach https://localhost:9: bad port`).
+Copy `main.ts`, `tsconfig.json` and `generated/`, and add `"type": "module"` to
+your `package.json`. For type checking only:
+`npm install --save-dev typescript@5.9.3 @types/node@24`.
 
 ## Layout
 
@@ -109,37 +63,22 @@ node/
 
 ## Regenerating
 
-The generator lives outside this directory, in [`../tools/node/`](../tools/node/)
-(own `package.json`, lock file and `orval.config.ts`), so this directory holds
-only what a user's own repository would:
+The generator lives in [`../tools/node/`](../tools/node/):
 
 ```sh
 cd ../tools/node
 npm ci
-NODE_EXTRA_CA_CERTS=/tmp/i6-live-tls/ca.pem npm run fetch-spec -- --proxy https://localhost:38444
+npm run fetch-spec -- --proxy https://localhost:8443
 npm run generate          # orval: rewrite ../../node/generated/*.ts
 npm run generate:check    # orval --outdated: fail if generated code is stale
 ```
 
-The configuration, per API: `input.target` the snapshot,
-`output: { mode: "single", client: "fetch", target: "../../node/generated/<api>.ts",
-override: { fetch: { httpClientInjection: "factory" } } }`. Everything else is
-orval's default (`includeHttpResponseReturnType: true`, const-object enums,
-no formatter).
-
-orval can also read the document straight from the proxy
-(`input.target: "https://localhost:38444/echo-alpha/openapi.json"`) with the
-same `NODE_EXTRA_CA_CERTS` trust; the output is byte-identical to the
-committed files. Generated code is committed, and generation is
-deterministic (two runs, no diff).
+The configuration, per API: `mode: "single"`, `client: "fetch"` and a runtime
+`baseUrl`, `(process.env["I6_BASE_URL"] ?? "https://localhost:8443") + "/<api>"`,
+which orval puts in front of every path. It is read at each call. Everything
+else is orval's default. Two runs give no diff.
 
 ## Generator choice
-
-| Package | Version | Where | Role |
-| --- | --- | --- | --- |
-| `orval` | 8.54.0 | `tools/node` | Generates the models and a fetch client per API |
-| `typescript` | 5.9.3 | both | Type checking only |
-| `@types/node` | 24.19.5 | both | Node 24 typings |
 
 **Why orval** instead of openapi-typescript 7.13.0 + openapi-fetch 0.17.0
 (the previous setup): openapi-fetch returns `{ data, error, response }`, where
@@ -154,12 +93,14 @@ dependency), and passing an object literal with an unknown property to an
 operation is now a compile error (`TS2353`).
 
 The generated files contain the models (interfaces, plus a `const` object per
-enum), the client factory and its response types. `as const` objects are
+enum), one function per operation and its response types. `as const` objects are
 plain JavaScript, so they run under Node's type stripping
 (`erasableSyntaxOnly`); each file imports nothing, so no import-extension
 setting is needed.
 
 ## Findings: orval 8.54.0 (fetch client) with the i6 documents
+
+The example shows only a small part of this.
 
 Generation prints no warnings (`--fail-on-warnings`), and the output passes
 the strict `tsconfig.json` (`strict`, `noUncheckedIndexedAccess`,
@@ -181,9 +122,8 @@ the strict `tsconfig.json` (`strict`, `noUncheckedIndexedAccess`,
    values are not even in the JSDoc (no `@default`).
 3. **Transform union.** `Transform = { reverse: Reverse } | { case: Case } | { replace: Replace } | { truncate: Truncate }`
    with `interface Reverse { [key: string]: never }`. `{}` is rejected
-   (`TS2322`), `applied[].step` is narrowed with `"case" in step` (see
-   `describe`). Not enforced: exactly one key
-   (`{ reverse: {}, case: { style: "upper" } }` type-checks), and
+   (`TS2322`), `applied[].step` is narrowed with `"case" in step`. Not enforced:
+   exactly one key (`{ reverse: {}, case: { style: "upper" } }` type-checks), and
    `AppliedStep.kind` (`StepKind`) has no type-level link to the key.
 4. **`stats` map.** `type TransformResponseStats = {[key: string]: number}`,
    read as `stats["chars_in"]` (`number | undefined`).
@@ -224,14 +164,11 @@ the strict `tsconfig.json` (`strict`, `noUncheckedIndexedAccess`,
    type-checks and the server answers `ValidationError`. `maxItems: 16` and
    `maxLength` are JSDoc too; `replace.from: ""` is sent and refused by the
    server. 64-bit values above 2^53−1 would lose precision in `JSON.parse`.
-10. **Calls by operationId**: `alpha.echo(body)`, `beta.transform(body)`,
-    `alpha.info()`; the client factory is named after the document title
-    (`getEchoAlpha`, `getEchoBeta`).
-11. **Base URL.** The generated URLs are paths (`/echo`). orval documents
-    `output.baseUrl` (a constant, the spec's `servers`, or a `runtime`
-    expression, all per generated module) and, per instance, the injected
-    `fetch` of `httpClientInjection: "factory"`; the example uses the latter
-    with a one-line `fetch` that prefixes `<base>/<api>`.
-12. **Shared schemas are duplicated per API** (`echoAlpha.ValidationError`,
-    `echoBeta.ValidationError`, ...), structurally identical; the example
-    imports each file as a namespace.
+10. **Calls by operationId**: `echo(body)`, `transform(body)`, `info()`.
+11. **Base URL.** By default the generated URLs are paths (`/echo`), which Node's
+    `fetch` rejects. `output.baseUrl` prefixes them with a constant, the spec's
+    `servers`, or a `runtime` expression, all per generated module; this
+    repository uses the last. Per client instance there is only the injected
+    `fetch` of `httpClientInjection: "factory"`.
+12. **Shared schemas are duplicated per API** (`ValidationError`,
+    `UnknownError`, ...), structurally identical.
